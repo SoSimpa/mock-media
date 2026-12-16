@@ -9,7 +9,7 @@ async function setFollow(req: Request, ctx: Ctx, following: boolean) {
   if (csrf) return csrf;
   const viewer = await getViewer(req);
   if (!viewer) return unauthenticated();
-  const username = decodeURIComponent((await ctx.params).username);
+  const username = (await ctx.params).username;
   if (!/^[A-Za-z0-9_]{1,30}$/.test(username)) return notFound();
   return json(following ? followUser(viewer.id, username) : unfollowUser(viewer.id, username));
 }

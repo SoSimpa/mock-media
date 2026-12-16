@@ -124,7 +124,15 @@ function cookieFrom(req: Request): string | undefined {
   if (!header) return undefined;
   for (const part of header.split(";")) {
     const [k, ...rest] = part.trim().split("=");
-    if (k === AUTH_COOKIE) return decodeURIComponent(rest.join("="));
+    if (k === AUTH_COOKIE) {
+      const value = rest.join("=");
+      // A malformed percent-escape must not crash the request (BUG-010): treat it as logged out.
+      try {
+        return decodeURIComponent(value);
+      } catch {
+        return undefined;
+      }
+    }
   }
   return undefined;
 }
