@@ -1,0 +1,609 @@
+/**
+ * lib/db.ts — SQLite access via better-sqlite3 with raw, parameterized SQL.
+ * Owner: Database Manager. SERVER ONLY (native module + filesystem).
+ *
+ * - One shared connection per process (singleton, kept on globalThis so Next.js
+ *   dev hot-reload does not open a new connection on every reload).
+ * - DB file: data/app.db (override with DATABASE_PATH). If the file has no
+ *   tables yet, db/schema.sql and db/seed.sql are applied automatically.
+ * - PRAGMA foreign_keys = ON is set on the connection: SQLite disables FK
+ *   enforcement by default, per connection.
+ * - Every query uses bound named parameters (@name). User input is never
+ *   concatenated into SQL, which prevents SQL injection.
+ * - The SQL text is exported as SQL so the Under the Hood panel can show the
+ *   exact statement that produced a view.
+ */
+import Database from "better-sqlite3";
+import fs from "node:fs";
+import path from "node:path";
+
+// ---------------------------------------------------------------------------
+// Connection
+// ---------------------------------------------------------------------------
+
+export const DB_PATH = process.env.DATABASE_PATH ?? path.join(process.cwd(), "data", "app.db");
+
+type DB = Database.Database;
+
+const globalForDb = globalThis as unknown as { __mockMediaDb?: DB };
+
+function initSchemaIfEmpty(db: DB) {
+  const row = db
+    .prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'users'")
+    .get() as { n: number };
+  if (row.n > 0) return;
+  db.exec(fs.readFileSync(path.join(process.cwd(), "db", "schema.sql"), "utf8"));
+  const seedPath = path.join(process.cwd(), "db", "seed.sql");
+  if (fs.existsSync(seedPath)) db.exec(fs.readFileSync(seedPath, "utf8"));
+}
+
+export function getDb(): DB {
+  if (globalForDb.__mockMediaDb) {
+    // FK enforcement is per connection and can be toggled; re-assert on every access.
+    globalForDb.__mockMediaDb.pragma("foreign_keys = ON");
+    return globalForDb.__mockMediaDb;
+  }
+  fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
+  const db = new Database(DB_PATH);
+  db.pragma("journal_mode = WAL");
+  db.pragma("foreign_keys = ON");
+  db.pragma("busy_timeout = 5000");
+  initSchemaIfEmpty(db);
+  // schema.sql starts with its own PRAGMA, but re-assert afterwards in case it was toggled.
+  db.pragma("foreign_keys = ON");
+  if (db.pragma("foreign_keys", { simple: true }) !== 1) {
+    throw new Error("Could not enable PRAGMA foreign_keys on the SQLite connection");
+  }
+  globalForDb.__mockMediaDb = db;
+  return db;
+}
+
+/** Close and forget the singleton (tests / scripts). */
+export function closeDb() {
+  globalForDb.__mockMediaDb?.close();
+  globalForDb.__mockMediaDb = undefined;
+}
+
+// ---------------------------------------------------------------------------
+// SQL text (single source of truth: used by the helpers AND shown in the UI)
+// ---------------------------------------------------------------------------
+
+const PUBLIC_USER_COLS = "u.id, u.username, u.display_name, u.bio, u.avatar_url, u.created_at";
+
+/** Columns that turn a posts row p into a PostView (counts + liked_by_me). */
+const POST_VIEW_COLS = [
+  "p.id, p.body, p.created_at,",
+  `${PUBLIC_USER_COLS},`,
+  "(SELECT COUNT(*) FROM likes l WHERE l.post_id = p.id)        AS like_count,",
+  "(SELECT COUNT(*) FROM comments c WHERE c.post_id = p.id)     AS comment_count,",
+  "EXISTS (SELECT 1 FROM likes lm WHERE lm.post_id = p.id AND lm.user_id = @viewer) AS liked_by_me",
+].join("\n  ");
+
+export const SQL = {
+  /** Home feed: posts by people @viewer follows, plus @viewer's own posts. Keyset paging on (@cursor_created_at, @cursor_id). */
+  feed: [
+    `SELECT ${POST_VIEW_COLS}`,
+    "FROM posts p",
+    "JOIN users u ON u.id = p.author_id",
+    "WHERE (p.author_id = @viewer",
+    "       OR p.author_id IN (SELECT f.followee_id FROM follows f WHERE f.follower_id = @viewer))",
+    "  AND (@cursor_created_at IS NULL OR (p.created_at, p.id) < (@cursor_created_at, @cursor_id))",
+    "ORDER BY p.created_at DESC, p.id DESC",
+    "LIMIT @limit",
+  ].join("\n"),
+
+  /** Logged-out feed: latest posts from everyone. */
+  globalFeed: [
+    `SELECT ${POST_VIEW_COLS}`,
+    "FROM posts p",
+    "JOIN users u ON u.id = p.author_id",
+    "WHERE (@cursor_created_at IS NULL OR (p.created_at, p.id) < (@cursor_created_at, @cursor_id))",
+    "ORDER BY p.created_at DESC, p.id DESC",
+    "LIMIT @limit",
+  ].join("\n"),
+
+  profile: [
+    `SELECT ${PUBLIC_USER_COLS},`,
+    "  (SELECT COUNT(*) FROM follows f WHERE f.followee_id = u.id) AS follower_count,",
+    "  (SELECT COUNT(*) FROM follows f WHERE f.follower_id = u.id) AS following_count,",
+    "  (SELECT COUNT(*) FROM posts p WHERE p.author_id = u.id)     AS post_count,",
+    "  EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = @viewer AND f.followee_id = u.id) AS is_following,",
+    "  (u.id = @viewer) AS is_me",
+    "FROM users u",
+    "WHERE u.username = @username",
+  ].join("\n"),
+
+  userPosts: [
+    `SELECT ${POST_VIEW_COLS}`,
+    "FROM posts p",
+    "JOIN users u ON u.id = p.author_id",
+    "WHERE u.username = @username",
+    "ORDER BY p.created_at DESC, p.id DESC",
+  ].join("\n"),
+
+  postDetail: [
+    `SELECT ${POST_VIEW_COLS}`,
+    "FROM posts p",
+    "JOIN users u ON u.id = p.author_id",
+    "WHERE p.id = @post_id",
+  ].join("\n"),
+
+  postComments: [
+    "SELECT c.id, c.post_id, c.parent_comment_id, c.body, c.created_at,",
+    `  ${PUBLIC_USER_COLS}`,
+    "FROM comments c",
+    "JOIN users u ON u.id = c.author_id",
+    "WHERE c.post_id = @post_id",
+    "ORDER BY c.created_at ASC, c.id ASC",
+  ].join("\n"),
+
+  commentById: [
+    "SELECT c.id, c.post_id, c.parent_comment_id, c.body, c.created_at,",
+    `  ${PUBLIC_USER_COLS}`,
+    "FROM comments c",
+    "JOIN users u ON u.id = c.author_id",
+    "WHERE c.id = @comment_id",
+  ].join("\n"),
+
+  listUsers: [
+    `SELECT ${PUBLIC_USER_COLS},`,
+    "  (SELECT COUNT(*) FROM follows f WHERE f.followee_id = u.id) AS follower_count,",
+    "  EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = @viewer AND f.followee_id = u.id) AS is_following",
+    "FROM users u",
+    "WHERE (@viewer IS NULL OR u.id <> @viewer)",
+    "ORDER BY follower_count DESC, u.username ASC",
+  ].join("\n"),
+
+  followers: [
+    `SELECT ${PUBLIC_USER_COLS},`,
+    "  (SELECT COUNT(*) FROM follows f2 WHERE f2.followee_id = u.id) AS follower_count,",
+    "  EXISTS (SELECT 1 FROM follows f2 WHERE f2.follower_id = @viewer AND f2.followee_id = u.id) AS is_following",
+    "FROM follows f",
+    "JOIN users u ON u.id = f.follower_id",
+    "WHERE f.followee_id = @user_id",
+    "ORDER BY f.created_at DESC",
+  ].join("\n"),
+
+  following: [
+    `SELECT ${PUBLIC_USER_COLS},`,
+    "  (SELECT COUNT(*) FROM follows f2 WHERE f2.followee_id = u.id) AS follower_count,",
+    "  EXISTS (SELECT 1 FROM follows f2 WHERE f2.follower_id = @viewer AND f2.followee_id = u.id) AS is_following",
+    "FROM follows f",
+    "JOIN users u ON u.id = f.followee_id",
+    "WHERE f.follower_id = @user_id",
+    "ORDER BY f.created_at DESC",
+  ].join("\n"),
+
+  likeCount: "SELECT COUNT(*) AS like_count FROM likes WHERE post_id = @post_id",
+  followerCount: "SELECT COUNT(*) AS follower_count FROM follows WHERE followee_id = @user_id",
+
+  insertPost: "INSERT INTO posts (author_id, body) VALUES (@author_id, @body)",
+  deletePost: "DELETE FROM posts WHERE id = @post_id AND author_id = @author_id",
+  postAuthor: "SELECT author_id FROM posts WHERE id = @post_id",
+  insertComment: "INSERT INTO comments (post_id, author_id, parent_comment_id, body) VALUES (@post_id, @author_id, @parent_comment_id, @body)",
+  commentPost: "SELECT post_id FROM comments WHERE id = @comment_id",
+
+  likePost: "INSERT INTO likes (user_id, post_id) VALUES (@user_id, @post_id) ON CONFLICT DO NOTHING",
+  unlikePost: "DELETE FROM likes WHERE user_id = @user_id AND post_id = @post_id",
+  followUser: "INSERT INTO follows (follower_id, followee_id) VALUES (@follower_id, @followee_id) ON CONFLICT DO NOTHING",
+  unfollowUser: "DELETE FROM follows WHERE follower_id = @follower_id AND followee_id = @followee_id",
+
+  userById: "SELECT id, username, email, display_name, bio, avatar_url, created_at, updated_at FROM users WHERE id = @id",
+  userByUsername: "SELECT id, username, email, display_name, bio, avatar_url, created_at, updated_at FROM users WHERE username = @username",
+  /** Login lookup: includes password_hash, for the server-side bcrypt compare only. */
+  loginLookup: "SELECT id, username, email, password_hash, display_name, bio, avatar_url, created_at FROM users WHERE username = @login OR email = @login",
+  insertUser: "INSERT INTO users (username, email, password_hash, display_name) VALUES (@username, @email, @password_hash, @display_name)",
+
+  inspectUsersTable: "SELECT id, username, email, password_hash, display_name, created_at FROM users ORDER BY id",
+} as const;
+
+// ---------------------------------------------------------------------------
+// Types (snake_case = SQL column names; mirror lib/ui-types.ts)
+// ---------------------------------------------------------------------------
+
+export interface PublicUser {
+  id: number;
+  username: string;
+  display_name: string;
+  bio: string | null;
+  avatar_url: string | null;
+  created_at: string;
+}
+
+export interface UserPrivate extends PublicUser {
+  email: string;
+  updated_at: string;
+}
+
+export interface LoginUser extends PublicUser {
+  email: string;
+  password_hash: string;
+}
+
+export interface PostView {
+  id: number;
+  body: string;
+  created_at: string;
+  author: PublicUser;
+  like_count: number;
+  comment_count: number;
+  liked_by_me: boolean;
+}
+
+export interface CommentView {
+  id: number;
+  post_id: number;
+  parent_comment_id: number | null;
+  body: string;
+  created_at: string;
+  author: PublicUser;
+}
+
+export interface ProfileView {
+  user: PublicUser;
+  follower_count: number;
+  following_count: number;
+  post_count: number;
+  is_following: boolean;
+  is_me: boolean;
+}
+
+export interface SuggestedUser extends PublicUser {
+  is_following: boolean;
+  follower_count: number;
+}
+
+export interface QueryTrace {
+  label: string;
+  sql: string;
+  params: Record<string, unknown>;
+  columns: string[];
+  rows: Record<string, unknown>[];
+  note?: string;
+}
+
+type Viewer = number | null | undefined;
+
+/*
+ * Joined SELECTs contain two created_at columns (post/comment and author).
+ * better-sqlite3 objects would collapse duplicate names, so these run in raw
+ * (array) mode and are mapped by position.
+ * Post column order (POST_VIEW_COLS):
+ * 0 p.id, 1 p.body, 2 p.created_at, 3 u.id, 4 u.username, 5 u.display_name,
+ * 6 u.bio, 7 u.avatar_url, 8 u.created_at, 9 like_count, 10 comment_count, 11 liked_by_me
+ */
+function postRows(sql: string, params: Record<string, unknown>) {
+  const stmt = getDb().prepare(sql).raw(true);
+  const columns = stmt.columns().map((c, i) => (i === 3 ? "author_id" : i === 8 ? "author_created_at" : c.name));
+  const rows = stmt.all(params) as unknown[][];
+  const posts: PostView[] = rows.map((v) => ({
+    id: v[0] as number,
+    body: v[1] as string,
+    created_at: v[2] as string,
+    author: {
+      id: v[3] as number,
+      username: v[4] as string,
+      display_name: v[5] as string,
+      bio: v[6] as string | null,
+      avatar_url: v[7] as string | null,
+      created_at: v[8] as string,
+    },
+    like_count: v[9] as number,
+    comment_count: v[10] as number,
+    liked_by_me: Boolean(v[11]),
+  }));
+  const raw = rows.map((v) => Object.fromEntries(columns.map((c, i) => [c, v[i]])));
+  return { posts, raw, columns };
+}
+
+/* Comment column order: 0 c.id, 1 c.post_id, 2 parent_comment_id, 3 c.body, 4 c.created_at,
+ * 5 u.id, 6 u.username, 7 u.display_name, 8 u.bio, 9 u.avatar_url, 10 u.created_at */
+function commentRows(sql: string, params: Record<string, unknown>) {
+  const stmt = getDb().prepare(sql).raw(true);
+  const columns = stmt.columns().map((c, i) => (i === 5 ? "author_id" : i === 10 ? "author_created_at" : c.name));
+  const rows = stmt.all(params) as unknown[][];
+  const comments: CommentView[] = rows.map((v) => ({
+    id: v[0] as number,
+    post_id: v[1] as number,
+    parent_comment_id: v[2] as number | null,
+    body: v[3] as string,
+    created_at: v[4] as string,
+    author: {
+      id: v[5] as number,
+      username: v[6] as string,
+      display_name: v[7] as string,
+      bio: v[8] as string | null,
+      avatar_url: v[9] as string | null,
+      created_at: v[10] as string,
+    },
+  }));
+  const raw = rows.map((v) => Object.fromEntries(columns.map((c, i) => [c, v[i]])));
+  return { comments, raw, columns };
+}
+
+function publicUser(r: Record<string, unknown>): PublicUser {
+  return {
+    id: r.id as number,
+    username: r.username as string,
+    display_name: r.display_name as string,
+    bio: r.bio as string | null,
+    avatar_url: r.avatar_url as string | null,
+    created_at: r.created_at as string,
+  };
+}
+
+function clampLimit(limit?: number) {
+  if (!limit || !Number.isFinite(limit)) return 20;
+  return Math.max(1, Math.min(50, Math.floor(limit)));
+}
+
+// ---------------------------------------------------------------------------
+// Reads
+// ---------------------------------------------------------------------------
+
+export interface FeedCursor {
+  created_at: string;
+  id: number;
+}
+
+const CURSOR_TS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+
+/** Opaque cursor = base64url("<created_at>|<id>") of the last post on the previous page. */
+export function encodeFeedCursor(c: FeedCursor): string {
+  return Buffer.from(c.created_at + "|" + c.id, "utf8").toString("base64url");
+}
+
+/** Returns the decoded cursor, or null if the string is not a valid feed cursor. */
+export function decodeFeedCursor(cursor: string): FeedCursor | null {
+  if (!/^[A-Za-z0-9_-]{1,120}$/.test(cursor)) return null;
+  const text = Buffer.from(cursor, "base64url").toString("utf8");
+  const sep = text.lastIndexOf("|");
+  if (sep < 0) return null;
+  const created_at = text.slice(0, sep);
+  const idStr = text.slice(sep + 1);
+  if (!CURSOR_TS.test(created_at) || !/^[1-9]\d{0,15}$/.test(idStr)) return null;
+  return { created_at, id: Number(idStr) };
+}
+
+/**
+ * Home feed (or global feed when viewerId is null), newest first by (created_at DESC, id DESC).
+ * Keyset pagination: pass the previous page's next_cursor as the cursor.
+ */
+export function getFeed(
+  viewerId: Viewer,
+  opts: { limit?: number; cursor?: FeedCursor | null } = {},
+): { posts: PostView[]; next_cursor: string | null; trace: QueryTrace } {
+  const viewer = viewerId ?? null;
+  const limit = clampLimit(opts.limit);
+  const sql = viewer === null ? SQL.globalFeed : SQL.feed;
+  const params = {
+    viewer,
+    limit: limit + 1,
+    cursor_created_at: opts.cursor?.created_at ?? null,
+    cursor_id: opts.cursor?.id ?? null,
+  };
+  const { posts, raw, columns } = postRows(sql, params);
+  const hasMore = posts.length > limit;
+  const page = posts.slice(0, limit);
+  const last = page[page.length - 1];
+  return {
+    posts: page,
+    next_cursor: hasMore && last ? encodeFeedCursor({ created_at: last.created_at, id: last.id }) : null,
+    trace: {
+      label: viewer === null ? "Global feed (logged out)" : "Home feed",
+      sql,
+      params,
+      columns,
+      rows: raw.slice(0, limit),
+      note: "Keyset cursor on (created_at, id): WHERE (created_at, id) < (:cursor_created_at, :cursor_id). Bound parameters keep user input out of the SQL text (SQL-injection safe).",
+    },
+  };
+}
+
+export function getProfile(username: string, viewerId: Viewer): { profile: ProfileView | null; trace: QueryTrace } {
+  const params = { username: username.toLowerCase(), viewer: viewerId ?? null };
+  const r = getDb().prepare(SQL.profile).get(params) as Record<string, unknown> | undefined;
+  const profile: ProfileView | null = r
+    ? {
+        user: publicUser(r),
+        follower_count: r.follower_count as number,
+        following_count: r.following_count as number,
+        post_count: r.post_count as number,
+        is_following: Boolean(r.is_following),
+        is_me: Boolean(r.is_me),
+      }
+    : null;
+  return {
+    profile,
+    trace: { label: "Profile with counts", sql: SQL.profile, params, columns: r ? Object.keys(r) : [], rows: r ? [r] : [] },
+  };
+}
+
+export function getUserPosts(username: string, viewerId: Viewer): { posts: PostView[]; trace: QueryTrace } {
+  const params = { username: username.toLowerCase(), viewer: viewerId ?? null };
+  const { posts, raw, columns } = postRows(SQL.userPosts, params);
+  return { posts, trace: { label: "User posts", sql: SQL.userPosts, params, columns, rows: raw } };
+}
+
+export function getPost(postId: number, viewerId: Viewer): { post: PostView | null; trace: QueryTrace } {
+  const params = { post_id: postId, viewer: viewerId ?? null };
+  const { posts, raw, columns } = postRows(SQL.postDetail, params);
+  return { post: posts[0] ?? null, trace: { label: "Post detail", sql: SQL.postDetail, params, columns, rows: raw } };
+}
+
+export function getComments(postId: number): { comments: CommentView[]; trace: QueryTrace } {
+  const params = { post_id: postId };
+  const { comments, raw, columns } = commentRows(SQL.postComments, params);
+  return { comments, trace: { label: "Post comments", sql: SQL.postComments, params, columns, rows: raw } };
+}
+
+export function listUsers(viewerId: Viewer): { users: SuggestedUser[]; trace: QueryTrace } {
+  const params = { viewer: viewerId ?? null };
+  const rows = getDb().prepare(SQL.listUsers).all(params) as Record<string, unknown>[];
+  return {
+    users: rows.map((r) => ({ ...publicUser(r), follower_count: r.follower_count as number, is_following: Boolean(r.is_following) })),
+    trace: { label: "Suggested users", sql: SQL.listUsers, params, columns: rows[0] ? Object.keys(rows[0]) : [], rows },
+  };
+}
+
+function followList(sql: string, username: string, viewerId: Viewer): SuggestedUser[] | null {
+  const target = getUserByUsername(username);
+  if (!target) return null;
+  const rows = getDb().prepare(sql).all({ user_id: target.id, viewer: viewerId ?? null }) as Record<string, unknown>[];
+  return rows.map((r) => ({ ...publicUser(r), follower_count: r.follower_count as number, is_following: Boolean(r.is_following) }));
+}
+
+export const getFollowers = (username: string, viewerId: Viewer) => followList(SQL.followers, username, viewerId);
+export const getFollowing = (username: string, viewerId: Viewer) => followList(SQL.following, username, viewerId);
+
+// ---------------------------------------------------------------------------
+// Writes
+// ---------------------------------------------------------------------------
+
+export class DbError extends Error {
+  code: "NOT_FOUND" | "VALIDATION_ERROR" | "FORBIDDEN" | "CONFLICT";
+  field?: string;
+  constructor(code: DbError["code"], message: string, field?: string) {
+    super(message);
+    this.code = code;
+    this.field = field;
+  }
+}
+
+function checkBody(body: unknown): string {
+  if (typeof body !== "string") throw new DbError("VALIDATION_ERROR", "Body must be text", "body");
+  const b = body.trim();
+  if (b.length < 1 || b.length > 280) throw new DbError("VALIDATION_ERROR", "Body must be 1-280 characters", "body");
+  return b;
+}
+
+export function postExists(postId: number): boolean {
+  return Boolean(getDb().prepare(SQL.postAuthor).get({ post_id: postId }));
+}
+
+export function createPost(authorId: number, body: string): PostView {
+  const info = getDb().prepare(SQL.insertPost).run({ author_id: authorId, body: checkBody(body) });
+  return getPost(Number(info.lastInsertRowid), authorId).post!;
+}
+
+/** Returns 'deleted', 'not_found', or 'forbidden'. */
+export function deletePost(postId: number, requesterId: number): "deleted" | "not_found" | "forbidden" {
+  const row = getDb().prepare(SQL.postAuthor).get({ post_id: postId }) as { author_id: number } | undefined;
+  if (!row) return "not_found";
+  if (row.author_id !== requesterId) return "forbidden";
+  getDb().prepare(SQL.deletePost).run({ post_id: postId, author_id: requesterId });
+  return "deleted";
+}
+
+export function createComment(
+  postId: number,
+  authorId: number,
+  body: string,
+  parentCommentId: number | null = null,
+): CommentView {
+  const text = checkBody(body);
+  if (!postExists(postId)) throw new DbError("NOT_FOUND", "Post not found");
+  if (parentCommentId !== null) {
+    const parent = getDb().prepare(SQL.commentPost).get({ comment_id: parentCommentId }) as { post_id: number } | undefined;
+    if (!parent || parent.post_id !== postId) {
+      throw new DbError("VALIDATION_ERROR", "Parent comment must belong to the same post", "parent_comment_id");
+    }
+  }
+  const info = getDb()
+    .prepare(SQL.insertComment)
+    .run({ post_id: postId, author_id: authorId, parent_comment_id: parentCommentId, body: text });
+  return commentRows(SQL.commentById, { comment_id: Number(info.lastInsertRowid) }).comments[0];
+}
+
+function likeCount(postId: number) {
+  return (getDb().prepare(SQL.likeCount).get({ post_id: postId }) as { like_count: number }).like_count;
+}
+
+export function likePost(userId: number, postId: number) {
+  if (!postExists(postId)) throw new DbError("NOT_FOUND", "Post not found");
+  getDb().prepare(SQL.likePost).run({ user_id: userId, post_id: postId });
+  return { post_id: postId, liked_by_me: true, like_count: likeCount(postId) };
+}
+
+export function unlikePost(userId: number, postId: number) {
+  if (!postExists(postId)) throw new DbError("NOT_FOUND", "Post not found");
+  getDb().prepare(SQL.unlikePost).run({ user_id: userId, post_id: postId });
+  return { post_id: postId, liked_by_me: false, like_count: likeCount(postId) };
+}
+
+function followerCount(userId: number) {
+  return (getDb().prepare(SQL.followerCount).get({ user_id: userId }) as { follower_count: number }).follower_count;
+}
+
+function followTarget(followerId: number, username: string) {
+  const target = getUserByUsername(username);
+  if (!target) throw new DbError("NOT_FOUND", "User not found");
+  if (target.id === followerId) throw new DbError("VALIDATION_ERROR", "You cannot follow yourself", "username");
+  return target;
+}
+
+export function followUser(followerId: number, username: string) {
+  const target = followTarget(followerId, username);
+  getDb().prepare(SQL.followUser).run({ follower_id: followerId, followee_id: target.id });
+  return { username: target.username, is_following: true, follower_count: followerCount(target.id) };
+}
+
+export function unfollowUser(followerId: number, username: string) {
+  const target = followTarget(followerId, username);
+  getDb().prepare(SQL.unfollowUser).run({ follower_id: followerId, followee_id: target.id });
+  return { username: target.username, is_following: false, follower_count: followerCount(target.id) };
+}
+
+// ---------------------------------------------------------------------------
+// User lookup
+// ---------------------------------------------------------------------------
+
+export function getUserById(id: number): UserPrivate | null {
+  return (getDb().prepare(SQL.userById).get({ id }) as UserPrivate | undefined) ?? null;
+}
+
+export function getUserByUsername(username: string): UserPrivate | null {
+  return (getDb().prepare(SQL.userByUsername).get({ username: username.toLowerCase() }) as UserPrivate | undefined) ?? null;
+}
+
+/** For login only. Accepts a username or an email. Contains password_hash: never send to the client. */
+export function findUserForLogin(login: string): LoginUser | null {
+  return (getDb().prepare(SQL.loginLookup).get({ login: login.trim().toLowerCase() }) as LoginUser | undefined) ?? null;
+}
+
+export function createUser(input: {
+  username: string;
+  email: string;
+  password_hash: string;
+  display_name: string;
+}): UserPrivate {
+  const username = input.username.trim().toLowerCase();
+  const email = input.email.trim().toLowerCase();
+  try {
+    const info = getDb().prepare(SQL.insertUser).run({
+      username,
+      email,
+      password_hash: input.password_hash,
+      display_name: input.display_name.trim(),
+    });
+    return getUserById(Number(info.lastInsertRowid))!;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.includes("UNIQUE constraint failed: users.username")) throw new DbError("CONFLICT", "Username is taken", "username");
+    if (msg.includes("UNIQUE constraint failed: users.email")) throw new DbError("CONFLICT", "Email is already registered", "email");
+    if (msg.includes("CHECK constraint failed")) throw new DbError("VALIDATION_ERROR", "Invalid user data");
+    throw err;
+  }
+}
+
+export function inspectUsersTable(): QueryTrace {
+  const rows = getDb().prepare(SQL.inspectUsersTable).all() as Record<string, unknown>[];
+  return {
+    label: "users table",
+    sql: SQL.inspectUsersTable,
+    params: {},
+    columns: rows[0] ? Object.keys(rows[0]) : [],
+    rows,
+    note: "Only bcrypt hashes are stored, never plaintext passwords.",
+  };
+}

@@ -1,0 +1,120 @@
+// UI-side types, aligned with db/schema.sql (Database Manager).
+// snake_case matches SQL column names so rows map 1:1.
+
+export interface UserRow {
+  id: number
+  username: string
+  email: string
+  password_hash: string
+  display_name: string
+  bio: string | null
+  avatar_url: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface PostRow {
+  id: number
+  author_id: number
+  body: string
+  created_at: string
+  updated_at: string
+}
+
+export interface CommentRow {
+  id: number
+  post_id: number
+  author_id: number
+  parent_comment_id: number | null
+  body: string
+  created_at: string
+  updated_at: string
+}
+
+export interface LikeRow {
+  user_id: number
+  post_id: number
+  created_at: string
+}
+
+export interface FollowRow {
+  follower_id: number
+  followee_id: number
+  created_at: string
+}
+
+/** Public projection of a user: never contains password_hash or email. */
+export interface PublicUser {
+  id: number
+  username: string
+  display_name: string
+  bio: string | null
+  avatar_url: string | null
+  created_at: string
+}
+
+export interface PostView {
+  id: number
+  body: string
+  created_at: string
+  author: PublicUser
+  like_count: number
+  comment_count: number
+  liked_by_me: boolean
+}
+
+export interface CommentView {
+  id: number
+  post_id: number
+  parent_comment_id: number | null
+  body: string
+  created_at: string
+  author: PublicUser
+}
+
+export interface ProfileView {
+  user: PublicUser
+  follower_count: number
+  following_count: number
+  post_count: number
+  is_following: boolean
+  is_me: boolean
+}
+
+export interface SuggestedUser extends PublicUser {
+  is_following: boolean
+  follower_count: number
+}
+
+export interface SessionUser {
+  user: PublicUser
+}
+
+/** A SQL statement that backs a view, plus the rows it yields. */
+export interface QueryTrace {
+  label: string
+  sql: string
+  params?: Record<string, unknown>
+  columns: string[]
+  rows: Record<string, unknown>[]
+  note?: string
+}
+
+export interface Traced<T> {
+  data: T
+  trace: QueryTrace[]
+}
+
+export class ApiError extends Error {
+  status: number
+  constructor(message: string, status = 400) {
+    super(message)
+    this.status = status
+  }
+}
+
+/**
+ * Every screen talks to data only through this interface.
+ * Today: lib/ui-stubs.ts (in-browser stub). Later: REST calls to app/api/*
+ * as specified in db/API.md, with the JWT in an httpOnly cookie.
+ */
