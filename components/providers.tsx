@@ -31,6 +31,9 @@ interface Ctx {
   setHood: (h: HoodState) => void
   dataVersion: number
   bumpData: () => void
+  /** Traces for the latest write action (delete post, reply), shown above the page traces in Under the Hood. */
+  actionTraces: QueryTrace[]
+  setActionTraces: (t: QueryTrace[]) => void
 }
 
 const AppCtx = createContext<Ctx | null>(null)
@@ -53,6 +56,7 @@ export function Providers({ children }: { children: ReactNode }) {
   const [hoodOpen, setHoodOpenState] = useState(false)
   const [hood, setHood] = useState<HoodState>({ page: 'Home', traces: [] })
   const [dataVersion, setDataVersion] = useState(0)
+  const [actionTraces, setActionTraces] = useState<QueryTrace[]>([])
 
   const refreshUser = useCallback(async () => {
     const [u, j] = await Promise.all([api.me(), api.inspectJwt()])
@@ -108,8 +112,10 @@ export function Providers({ children }: { children: ReactNode }) {
       setHood,
       dataVersion,
       bumpData,
+      actionTraces,
+      setActionTraces,
     }),
-    [user, authReady, hydrated, refreshUser, jwt, hoodOpen, setHoodOpen, hood, dataVersion, bumpData],
+    [user, authReady, hydrated, refreshUser, jwt, hoodOpen, setHoodOpen, hood, dataVersion, bumpData, actionTraces],
   )
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>
 }

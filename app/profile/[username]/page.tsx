@@ -93,7 +93,7 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
           </div>
         </section>
       )}
-      {posts.map((p) => <PostCard key={p.id + '-' + p.like_count} post={p} />)}
+      {posts.map((p) => <PostCard key={p.id + '-' + p.like_count} post={p} onDeleted={(id) => { setPosts((prev) => prev.filter((x) => x.id !== id)); setProfile((prev) => (prev ? { ...prev, post_count: Math.max(0, prev.post_count - 1) } : prev)) }} />)}
       {profile && posts.length === 0 && <p className="rounded-2xl border border-dashed border-slate-300 p-8 text-center text-slate-500">No posts yet.</p>}
     </div>
   )

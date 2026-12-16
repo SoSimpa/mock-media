@@ -79,7 +79,7 @@ export default function FeedPage() {
         ) : posts.length === 0 ? (
           <p className="rounded-2xl border border-dashed border-slate-300 p-8 text-center text-slate-500">No posts yet.</p>
         ) : (
-          posts.map((p) => <PostCard key={p.id + '-' + p.like_count + '-' + String(p.liked_by_me)} post={p} />)
+          posts.map((p) => <PostCard key={p.id + '-' + p.like_count + '-' + String(p.liked_by_me)} post={p} onDeleted={(id) => setPosts((prev) => (prev ?? []).filter((x) => x.id !== id))} />)
         )}
       </div>
 
