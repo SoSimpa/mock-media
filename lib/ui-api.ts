@@ -140,9 +140,9 @@ export const api = {
     }
   },
 
-  async getFeed(): Promise<Traced<PostView[]> & { next_before: number | null }> {
-    const r = await request<{ posts: PostView[]; next_before: number | null; trace?: unknown }>('/feed?limit=50&trace=1')
-    return { data: r.posts ?? [], next_before: r.next_before ?? null, trace: normalizeTrace(r.trace) }
+  async getFeed(): Promise<Traced<PostView[]> & { next_cursor: string | null }> {
+    const r = await request<{ posts: PostView[]; next_cursor: string | null; trace?: unknown }>('/feed?limit=50&trace=1')
+    return { data: r.posts ?? [], next_cursor: r.next_cursor ?? null, trace: normalizeTrace(r.trace) }
   },
 
   async listUsers(): Promise<Traced<SuggestedUser[]>> {
