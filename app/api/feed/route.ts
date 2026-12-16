@@ -1,7 +1,6 @@
 import { decodeFeedCursor, getFeed } from "@/lib/db";
 import { apiError, getViewer, json, route, withTrace } from "@/app/api/_lib/http";
 
-export const runtime = "nodejs";
 
 export const GET = route(async (req: Request) => {
   const q = new URL(req.url).searchParams;

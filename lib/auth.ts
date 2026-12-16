@@ -135,11 +135,13 @@ export function isValidUsername(username: unknown): boolean {
   return typeof username === "string" && /^[a-z0-9_]{3,30}$/.test(username.trim().toLowerCase());
 }
 
-/** avatar_url allow-list: http:// or https:// URL, or a site-relative path starting with a single "/". */
+/** avatar_url allow-list: http:// or https:// URL, or a site-relative path starting with a single "/". No backslashes, whitespace, or control characters. */
 export function isValidAvatarUrl(url: unknown): boolean {
   if (url === null || url === undefined || url === "") return true; // optional
   if (typeof url !== "string" || url.length > 2048) return false;
   if (/[\s\u0000-\u001f\u007f<>"'`]/.test(url) || /[^\x20-\x7e]/.test(url)) return false;
+  // Backslashes: browsers treat "\" as "/" in URLs, so "/\\evil.com" would become "//evil.com".
+  if (url.includes("\\")) return false;
   if (url.startsWith("//")) return false;
   if (url.startsWith("/")) return url.length > 1;
   try {

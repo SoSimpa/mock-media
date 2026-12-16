@@ -1,7 +1,6 @@
 import { followUser, unfollowUser } from "@/lib/db";
 import { checkOrigin, getViewer, json, notFound, route, unauthenticated } from "@/app/api/_lib/http";
 
-export const runtime = "nodejs";
 
 type Ctx = { params: Promise<{ username: string }> };
 

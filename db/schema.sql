@@ -55,6 +55,8 @@ CREATE TABLE IF NOT EXISTS users (
                                OR (avatar_url LIKE '/_%' AND avatar_url NOT LIKE '//%'))
                           AND avatar_url NOT GLOB '*[^ -~]*'
                           AND instr(avatar_url, ' ') = 0
+                          -- no backslash (browsers normalize "\\" to "/"): char(92)
+                          AND instr(avatar_url, char(92)) = 0
                         )),
   created_at    TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   updated_at    TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))

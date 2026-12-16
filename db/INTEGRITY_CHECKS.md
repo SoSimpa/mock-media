@@ -27,7 +27,7 @@ Demo password for all seeded users: `password123`.
 | U6 | password_hash must look like bcrypt (no plaintext) | `CHECK (length = 60)`, `CHECK GLOB '$2[aby]$[0-9][0-9]$*'` | insert `password_hash = 'password123'` | `CHECK constraint failed` |
 | U7 | display_name 1–50 non-blank chars | CHECK | insert display_name `'   '` | `CHECK constraint failed` |
 | U8 | bio ≤ 280 chars | CHECK | insert 281-char bio | `CHECK constraint failed` |
-| U9 | avatar_url only http(s):// or relative `/...` (not `//...`) | CHECK | `UPDATE users SET avatar_url='javascript:alert(1)' WHERE id=1;` ; also `data:text/html,x`, `//evil.com/a.png` | `CHECK constraint failed`; `https://example.com/a.png` and `/avatars/1.png` accepted |
+| U9 | avatar_url only http(s):// or relative `/...` (not `//...`) | CHECK | `UPDATE users SET avatar_url='javascript:alert(1)' WHERE id=1;` ; also `data:text/html,x`, `//evil.com/a.png` | `CHECK constraint failed`; `https://example.com/a.png` and `/avatars/1.png` accepted. BUG-008: backslashes are rejected too (`instr(avatar_url, char(92)) = 0`), because browsers treat `\` as `/`, so `/\evil.com` would become `//evil.com`. Bind the value as a parameter so the shell does not eat backslashes: `/\evil.com`, `/\\evil.com`, `\\evil.com` must all fail; whitespace and control characters also fail |
 | U10 | updated_at maintained | trigger `trg_users_updated_at` | `UPDATE users SET bio='x' WHERE id=3; SELECT created_at, updated_at FROM users WHERE id=3;` | `updated_at` > `created_at` |
 
 ## posts
@@ -86,4 +86,5 @@ Demo password for all seeded users: `password123`.
 | A3 | JWT without `exp` rejected | sign `{username, sub, iss, iat}` with the real secret, no `exp`; `verifyJwt` | `{ ok: false, reason: "invalid" }` |
 | A4 | Only HS256 accepted; tampered / expired rejected | see QA J-tests | rejected |
 | A5 | Email validation | `isValidEmail` | rejects spaces, `<>`, double `@`, missing dot |
-| A6 | avatar_url validation | `isValidAvatarUrl` | rejects `javascript:`, `data:`, `//host` |
+| A6 | avatar_url validation | `isValidAvatarUrl` | rejects `javascript:`, `data:`, `//host`, any backslash (`/\evil.com`, `/\\evil.com`, `\\evil.com`), whitespace and control characters; accepts `/avatars/a.png`, `https://x.com/a.png` |
+| A7 | Raw FK errors mapped | like/unlike/create post/comment when the referenced row is missing | `DbError` NOT_FOUND (HTTP 404), never a 500 |

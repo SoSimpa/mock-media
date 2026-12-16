@@ -11,7 +11,6 @@ import {
 } from "@/lib/auth";
 import { getUserById, DbError, type PublicUser, type QueryTrace } from "@/lib/db";
 
-export const runtime = "nodejs";
 
 export type ErrorCode =
   | "VALIDATION_ERROR"

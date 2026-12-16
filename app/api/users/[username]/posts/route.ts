@@ -1,7 +1,6 @@
 import { getProfile, getUserPosts } from "@/lib/db";
 import { getViewer, json, notFound, route, withTrace } from "@/app/api/_lib/http";
 
-export const runtime = "nodejs";
 
 type Ctx = { params: Promise<{ username: string }> };
 
