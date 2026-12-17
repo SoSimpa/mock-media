@@ -9,7 +9,7 @@ const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Spartan Social — mock media platform",
+  title: "Mock Media — mock media platform",
   description: "Educational mock media media platform: bcrypt hashing, SQL joins, and JWT auth made visible.",
 };
 

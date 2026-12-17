@@ -213,14 +213,15 @@ export function RowsTable({ columns, rows }: { columns: string[]; rows: Record<s
 }
 
 function SqlSection() {
-  const { hood } = useApp()
+  const { hood, actionTraces } = useApp()
+  const traces = [...actionTraces, ...hood.traces]
   return (
     <Section testId="hood-sql" icon={<Database size={16} className="text-fuchsia-400" />} title={'SQL behind this page · ' + hood.page}>
-      {hood.traces.length === 0 ? (
+      {traces.length === 0 ? (
         <p className="text-sm text-slate-400">No query for this view yet.</p>
       ) : (
         <div className="space-y-4">
-          {hood.traces.map((t, i) => (
+          {traces.map((t, i) => (
             <div key={i} className="space-y-2">
               <div className="text-xs font-semibold text-slate-200">{t.label}</div>
               <pre className="overflow-auto rounded-lg bg-slate-950 p-3 font-mono text-[12px] leading-5 text-emerald-200">{t.sql}</pre>

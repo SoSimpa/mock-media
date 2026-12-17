@@ -32,9 +32,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/85 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4">
           <Link href="/feed" className="flex items-center gap-2 font-bold tracking-tight">
-            <span className="grid h-8 w-8 place-items-center rounded-lg bg-[#18453B] text-sm text-white">S</span>
+            <span className="grid h-8 w-8 place-items-center rounded-lg bg-[#18453B] text-sm text-white">M</span>
             <span>
-              Spartan<span className="text-[#18453B]">Social</span>
+              Mock<span className="text-[#18453B]">Media</span>
             </span>
             <span className="hidden rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500 sm:inline">mock · data engineering demo</span>
           </Link>

@@ -31,6 +31,9 @@ interface Ctx {
   setHood: (h: HoodState) => void
   dataVersion: number
   bumpData: () => void
+  /** Traces for the latest write action (delete post, reply), shown above the page traces in Under the Hood. */
+  actionTraces: QueryTrace[]
+  setActionTraces: (t: QueryTrace[]) => void
 }
 
 const AppCtx = createContext<Ctx | null>(null)
@@ -42,17 +45,19 @@ export function useApp() {
   return c
 }
 
-// UI preference only (panel open/closed). No auth or identity data is stored in the browser.
-const HOOD_KEY = 'mock-media.ui.hood-open'
 
 export function Providers({ children }: { children: ReactNode }) {
   const api = getApi()
   const [user, setUser] = useState<PublicUser | null>(null)
   const [authReady, setAuthReady] = useState(false)
   const [jwt, setJwt] = useState<JwtInspect | null>(null)
-  const [hoodOpen, setHoodOpenState] = useState(false)
+  // Drawer open/closed, kept in memory only. It is deliberately not restored from localStorage: the server
+  // cannot know the stored preference, so restoring it made the first client render differ from the SSR HTML
+  // (hydration mismatch on the drawer). Starting closed on every full load keeps hydration consistent.
+  const [hoodOpen, setHoodOpen] = useState(false)
   const [hood, setHood] = useState<HoodState>({ page: 'Home', traces: [] })
   const [dataVersion, setDataVersion] = useState(0)
+  const [actionTraces, setActionTraces] = useState<QueryTrace[]>([])
 
   const refreshUser = useCallback(async () => {
     const [u, j] = await Promise.all([api.me(), api.inspectJwt()])
@@ -63,11 +68,6 @@ export function Providers({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const t = setTimeout(() => {
-      try {
-        setHoodOpenState(localStorage.getItem(HOOD_KEY) === '1')
-      } catch {
-        /* ignore */
-      }
       void refreshUser()
     }, 0)
     return () => clearTimeout(t)
@@ -82,15 +82,6 @@ export function Providers({ children }: { children: ReactNode }) {
     return () => clearTimeout(t)
   }, [jwt, refreshUser])
 
-  const setHoodOpen = useCallback((v: boolean) => {
-    setHoodOpenState(v)
-    try {
-      localStorage.setItem(HOOD_KEY, v ? '1' : '0')
-    } catch {
-      /* ignore */
-    }
-  }, [])
-
   const bumpData = useCallback(() => setDataVersion((v) => v + 1), [])
 
   // false during SSR + hydration, true afterwards: keeps client-only state out of the hydration pass.
@@ -102,14 +93,16 @@ export function Providers({ children }: { children: ReactNode }) {
       authReady: authReady && hydrated,
       refreshUser,
       jwt,
-      hoodOpen: hoodOpen && hydrated,
+      hoodOpen,
       setHoodOpen,
       hood,
       setHood,
       dataVersion,
       bumpData,
+      actionTraces,
+      setActionTraces,
     }),
-    [user, authReady, hydrated, refreshUser, jwt, hoodOpen, setHoodOpen, hood, dataVersion, bumpData],
+    [user, authReady, hydrated, refreshUser, jwt, hoodOpen, setHoodOpen, hood, dataVersion, bumpData, actionTraces],
   )
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>
 }

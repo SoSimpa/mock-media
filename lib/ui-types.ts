@@ -115,6 +115,6 @@ export class ApiError extends Error {
 
 /**
  * Every screen talks to data only through this interface.
- * Today: lib/ui-stubs.ts (in-browser stub). Later: REST calls to app/api/*
+ * REST calls to app/api/* (lib/ui-api.ts)
  * as specified in db/API.md, with the JWT in an httpOnly cookie.
  */

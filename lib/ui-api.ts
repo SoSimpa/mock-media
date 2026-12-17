@@ -140,9 +140,9 @@ export const api = {
     }
   },
 
-  async getFeed(): Promise<Traced<PostView[]> & { next_before: number | null }> {
-    const r = await request<{ posts: PostView[]; next_before: number | null; trace?: unknown }>('/feed?limit=50&trace=1')
-    return { data: r.posts ?? [], next_before: r.next_before ?? null, trace: normalizeTrace(r.trace) }
+  async getFeed(): Promise<Traced<PostView[]> & { next_cursor: string | null }> {
+    const r = await request<{ posts: PostView[]; next_cursor: string | null; trace?: unknown }>('/feed?limit=50&trace=1')
+    return { data: r.posts ?? [], next_cursor: r.next_cursor ?? null, trace: normalizeTrace(r.trace) }
   },
 
   async listUsers(): Promise<Traced<SuggestedUser[]>> {
@@ -175,12 +175,18 @@ export const api = {
     return r.post
   },
 
-  async addComment(postId: number, body: string): Promise<CommentView> {
+  /** POST /api/posts/:id/comments. parent_comment_id null = top-level comment; otherwise a reply on the same post. */
+  async addComment(postId: number, body: string, parentCommentId: number | null = null): Promise<CommentView> {
     const r = await request<{ comment: CommentView }>('/posts/' + postId + '/comments', {
       method: 'POST',
-      body: JSON.stringify({ body, parent_comment_id: null }),
+      body: JSON.stringify({ body, parent_comment_id: parentCommentId }),
     })
     return r.comment
+  },
+
+  /** DELETE /api/posts/:id (author only). Response { ok: true }; no trace is returned by the API. */
+  deletePost(postId: number) {
+    return request<{ ok: boolean }>('/posts/' + postId, { method: 'DELETE' })
   },
 
   setLike(postId: number, liked: boolean) {
