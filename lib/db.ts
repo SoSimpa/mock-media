@@ -86,7 +86,7 @@ const POST_VIEW_COLS = [
 ].join("\n  ");
 
 export const SQL = {
-  /** Home feed: posts by people @viewer follows, plus @viewer's own posts. Keyset paging on (@cursor_created_at, @cursor_id). */
+  /** Following tab: posts by people @viewer follows, plus @viewer's own posts. Keyset paging on (@cursor_created_at, @cursor_id). */
   feed: [
     `SELECT ${POST_VIEW_COLS}`,
     "FROM posts p",
@@ -98,7 +98,7 @@ export const SQL = {
     "LIMIT @limit",
   ].join("\n"),
 
-  /** Logged-out feed: latest posts from everyone. */
+  /** For you / logged-out: latest posts from everyone. */
   globalFeed: [
     `SELECT ${POST_VIEW_COLS}`,
     "FROM posts p",
@@ -107,6 +107,92 @@ export const SQL = {
     "ORDER BY p.created_at DESC, p.id DESC",
     "LIMIT @limit",
   ].join("\n"),
+
+  /** FTS5 user search (username / display_name / bio). */
+  searchUsers: [
+    `SELECT ${PUBLIC_USER_COLS},`,
+    "  (SELECT COUNT(*) FROM follows f WHERE f.followee_id = u.id) AS follower_count,",
+    "  EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = @viewer AND f.followee_id = u.id) AS is_following",
+    "FROM users_fts fts",
+    "JOIN users u ON u.id = fts.rowid",
+    "WHERE users_fts MATCH @q",
+    "ORDER BY rank, u.username ASC",
+    "LIMIT @limit",
+  ].join("\n"),
+
+  /** FTS5 post body search. */
+  searchPosts: [
+    `SELECT ${POST_VIEW_COLS}`,
+    "FROM posts_fts fts",
+    "JOIN posts p ON p.id = fts.rowid",
+    "JOIN users u ON u.id = p.author_id",
+    "WHERE posts_fts MATCH @q",
+    "ORDER BY rank, p.created_at DESC, p.id DESC",
+    "LIMIT @limit",
+  ].join("\n"),
+
+  /** FTS5 hashtag search. */
+  searchHashtags: [
+    "SELECT h.id, h.tag, h.created_at,",
+    "  (SELECT COUNT(*) FROM post_hashtags ph WHERE ph.hashtag_id = h.id) AS post_count",
+    "FROM hashtags_fts fts",
+    "JOIN hashtags h ON h.id = fts.rowid",
+    "WHERE hashtags_fts MATCH @q",
+    "ORDER BY rank, post_count DESC, h.tag ASC",
+    "LIMIT @limit",
+  ].join("\n"),
+
+  trendingHashtags: [
+    "SELECT h.id, h.tag, h.created_at, COUNT(ph.post_id) AS post_count",
+    "FROM hashtags h",
+    "JOIN post_hashtags ph ON ph.hashtag_id = h.id",
+    "GROUP BY h.id",
+    "ORDER BY post_count DESC, h.tag ASC",
+    "LIMIT @limit",
+  ].join("\n"),
+
+  postsByHashtag: [
+    `SELECT ${POST_VIEW_COLS}`,
+    "FROM posts p",
+    "JOIN users u ON u.id = p.author_id",
+    "JOIN post_hashtags ph ON ph.post_id = p.id",
+    "JOIN hashtags h ON h.id = ph.hashtag_id",
+    "WHERE h.tag = @tag",
+    "  AND (@cursor_created_at IS NULL OR (p.created_at, p.id) < (@cursor_created_at, @cursor_id))",
+    "ORDER BY p.created_at DESC, p.id DESC",
+    "LIMIT @limit",
+  ].join("\n"),
+
+  notifications: [
+    "SELECT n.id, n.type, n.post_id, n.comment_id, n.read_at, n.created_at,",
+    `  ${PUBLIC_USER_COLS}`,
+    "FROM notifications n",
+    "JOIN users u ON u.id = n.actor_id",
+    "WHERE n.user_id = @viewer",
+    "  AND (@cursor_created_at IS NULL OR (n.created_at, n.id) < (@cursor_created_at, @cursor_id))",
+    "ORDER BY n.created_at DESC, n.id DESC",
+    "LIMIT @limit",
+  ].join("\n"),
+
+  unreadNotificationCount:
+    "SELECT COUNT(*) AS unread_count FROM notifications WHERE user_id = @viewer AND read_at IS NULL",
+
+  markNotificationRead:
+    "UPDATE notifications SET read_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE user_id = @viewer AND id = @id AND read_at IS NULL",
+
+  markAllNotificationsRead:
+    "UPDATE notifications SET read_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE user_id = @viewer AND read_at IS NULL",
+
+  insertNotification: [
+    "INSERT INTO notifications (user_id, actor_id, type, post_id, comment_id)",
+    "VALUES (@user_id, @actor_id, @type, @post_id, @comment_id)",
+  ].join(" "),
+
+  upsertHashtag: "INSERT INTO hashtags (tag) VALUES (@tag) ON CONFLICT(tag) DO NOTHING",
+  hashtagByTag: "SELECT id, tag, created_at FROM hashtags WHERE tag = @tag",
+  linkPostHashtag: "INSERT INTO post_hashtags (post_id, hashtag_id) VALUES (@post_id, @hashtag_id) ON CONFLICT DO NOTHING",
+  insertMention:
+    "INSERT INTO mentions (mentioned_user_id, post_id, comment_id) VALUES (@mentioned_user_id, @post_id, @comment_id)",
 
   profile: [
     `SELECT ${PUBLIC_USER_COLS},`,
@@ -278,6 +364,27 @@ export interface SuggestedUser extends PublicUser {
   follower_count: number;
 }
 
+export interface HashtagView {
+  id: number;
+  tag: string;
+  created_at: string;
+  post_count: number;
+}
+
+export type NotificationType = "like" | "follow" | "comment" | "mention" | "repost" | "quote" | "message";
+
+export interface NotificationView {
+  id: number;
+  type: NotificationType;
+  post_id: number | null;
+  comment_id: number | null;
+  read_at: string | null;
+  created_at: string;
+  actor: PublicUser;
+}
+
+export type FeedTab = "following" | "for_you";
+
 export interface QueryTrace {
   label: string;
   sql: string;
@@ -392,22 +499,48 @@ export function decodeFeedCursor(cursor: string): FeedCursor | null {
 }
 
 /**
- * Home feed (or global feed when viewerId is null), newest first by (created_at DESC, id DESC).
+ * Home feed with tabs:
+ * - following: posts by followees ∪ own (empty when logged out)
+ * - for_you: global chronological discovery feed (default when logged out)
  * Keyset pagination: pass the previous page's next_cursor as the cursor.
  */
 export function getFeed(
   viewerId: Viewer,
-  opts: { limit?: number; cursor?: FeedCursor | null } = {},
-): { posts: PostView[]; next_cursor: string | null; trace: QueryTrace } {
+  opts: { limit?: number; cursor?: FeedCursor | null; tab?: FeedTab } = {},
+): { posts: PostView[]; next_cursor: string | null; tab: FeedTab; trace: QueryTrace } {
   const viewer = viewerId ?? null;
   const limit = clampLimit(opts.limit);
-  const sql = viewer === null ? SQL.globalFeed : SQL.feed;
+  const tab: FeedTab =
+    opts.tab === "following" || opts.tab === "for_you"
+      ? opts.tab
+      : viewer !== null
+        ? "following"
+        : "for_you";
+  const useFollowing = tab === "following" && viewer !== null;
+  const sql = useFollowing ? SQL.feed : SQL.globalFeed;
   const params = {
     viewer,
     limit: limit + 1,
     cursor_created_at: opts.cursor?.created_at ?? null,
     cursor_id: opts.cursor?.id ?? null,
   };
+
+  if (tab === "following" && viewer === null) {
+    return {
+      posts: [],
+      next_cursor: null,
+      tab,
+      trace: {
+        label: "Following feed (logged out)",
+        sql: SQL.feed,
+        params,
+        columns: [],
+        rows: [],
+        note: "Following requires a session. Log in to see posts from people you follow plus your own.",
+      },
+    };
+  }
+
   const { posts, raw, columns } = postRows(sql, params);
   const hasMore = posts.length > limit;
   const page = posts.slice(0, limit);
@@ -415,13 +548,18 @@ export function getFeed(
   return {
     posts: page,
     next_cursor: hasMore && last ? encodeFeedCursor({ created_at: last.created_at, id: last.id }) : null,
+    tab,
     trace: {
-      label: viewer === null ? "Global feed (logged out)" : "Home feed",
+      label: useFollowing ? "Following feed" : "For you feed",
       sql,
       params,
       columns,
       rows: raw.slice(0, limit),
-      note: "Keyset cursor on (created_at, id): WHERE (created_at, id) < (:cursor_created_at, :cursor_id). Bound parameters keep user input out of the SQL text (SQL-injection safe).",
+      note:
+        (useFollowing
+          ? "Following = posts by followees ∪ own posts via the follows table. "
+          : "For you = global chronological feed (discovery; no ranking model in this demo). ") +
+        "Keyset cursor on (created_at, id): WHERE (created_at, id) < (:cursor_created_at, :cursor_id).",
     },
   };
 }
@@ -536,11 +674,15 @@ export function postExists(postId: number): boolean {
 }
 
 export function createPost(authorId: number, body: string): PostView {
+  const text = checkBody(body);
   const info = mapConstraintErrors(
-    () => getDb().prepare(SQL.insertPost).run({ author_id: authorId, body: checkBody(body) }),
+    () => getDb().prepare(SQL.insertPost).run({ author_id: authorId, body: text }),
     "Author not found",
   );
-  return getPost(Number(info.lastInsertRowid), authorId).post!;
+  const postId = Number(info.lastInsertRowid);
+  linkHashtagsForPost(postId, text);
+  createMentionsFromBody({ actorId: authorId, body: text, postId, commentId: null });
+  return getPost(postId, authorId).post!;
 }
 
 export type DeletePostResult =
@@ -623,6 +765,17 @@ export function createComment(
   const insertParams = { post_id: postId, author_id: authorId, parent_comment_id: parentCommentId, body: text };
   const info = mapConstraintErrors(() => getDb().prepare(SQL.insertComment).run(insertParams), "Post not found");
   const commentId = Number(info.lastInsertRowid);
+
+  const authorRow = getDb().prepare(SQL.postAuthor).get({ post_id: postId }) as { author_id: number };
+  insertNotification({
+    user_id: authorRow.author_id,
+    actor_id: authorId,
+    type: "comment",
+    post_id: postId,
+    comment_id: commentId,
+  });
+  createMentionsFromBody({ actorId: authorId, body: text, postId: null, commentId });
+
   const { comments, raw, columns } = commentRows(SQL.commentById, { comment_id: commentId });
   const comment = comments[0];
   const thread = getComments(postId);
@@ -643,7 +796,7 @@ export function createComment(
         columns,
         rows: raw,
         note:
-          "parent_comment_id is a self-referencing FK (NULL for top-level). author_id comes from the verified session, never the request body.",
+          "parent_comment_id is a self-referencing FK (NULL for top-level). author_id comes from the verified session, never the request body. A comment notification is inserted for the post author when actor ≠ author.",
       },
       {
         ...thread.trace,
@@ -661,6 +814,16 @@ export function likePost(userId: number, postId: number) {
   if (!postExists(postId)) throw new DbError("NOT_FOUND", "Post not found");
   const params = { user_id: userId, post_id: postId };
   const info = mapConstraintErrors(() => getDb().prepare(SQL.likePost).run(params), "Post not found");
+  if (info.changes === 1) {
+    const author = getDb().prepare(SQL.postAuthor).get({ post_id: postId }) as { author_id: number };
+    insertNotification({
+      user_id: author.author_id,
+      actor_id: userId,
+      type: "like",
+      post_id: postId,
+      comment_id: null,
+    });
+  }
   const like_count = likeCount(postId);
   return {
     post_id: postId,
@@ -676,7 +839,7 @@ export function likePost(userId: number, postId: number) {
         note:
           info.changes === 0
             ? "ON CONFLICT DO NOTHING: already liked (idempotent). like_count unchanged."
-            : "INSERT added one likes row. like_count is COUNT(*) after the write.",
+            : "INSERT added one likes row + a like notification for the post author (when actor ≠ author).",
       },
     ] satisfies QueryTrace[],
   };
@@ -722,6 +885,15 @@ export function followUser(followerId: number, username: string) {
   const target = followTarget(followerId, username);
   const params = { follower_id: followerId, followee_id: target.id };
   const info = mapConstraintErrors(() => getDb().prepare(SQL.followUser).run(params), "User not found");
+  if (info.changes === 1) {
+    insertNotification({
+      user_id: target.id,
+      actor_id: followerId,
+      type: "follow",
+      post_id: null,
+      comment_id: null,
+    });
+  }
   const follower_count = followerCount(target.id);
   return {
     username: target.username,
@@ -737,7 +909,7 @@ export function followUser(followerId: number, username: string) {
         note:
           info.changes === 0
             ? "ON CONFLICT DO NOTHING: already following (idempotent)."
-            : "INSERT added a follows row.",
+            : "INSERT added a follows row + a follow notification for the followee.",
       },
     ] satisfies QueryTrace[],
   };
@@ -762,6 +934,377 @@ export function unfollowUser(followerId: number, username: string) {
         note: info.changes === 0 ? "No matching follows row (idempotent unfollow)." : "DELETE removed the follows row.",
       },
     ] satisfies QueryTrace[],
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Hashtags / mentions / notifications (side effects + reads)
+// ---------------------------------------------------------------------------
+
+const HASHTAG_RE = /#([a-z0-9_]{1,50})\b/gi;
+const MENTION_RE = /@([a-z0-9_]{3,30})\b/gi;
+
+/** Strip FTS operators; keep alphanumeric tokens; prefix-match with AND. */
+export function buildFtsQuery(raw: string): string | null {
+  const tokens = raw
+    .trim()
+    .toLowerCase()
+    .replace(/#/g, " ")
+    .split(/[^a-z0-9_]+/)
+    .map((t) => t.trim())
+    .filter((t) => t.length > 0)
+    .slice(0, 8);
+  if (tokens.length === 0) return null;
+  return tokens.map((t) => t + "*").join(" AND ");
+}
+
+function extractHashtags(body: string): string[] {
+  const found = new Set<string>();
+  for (const m of body.matchAll(HASHTAG_RE)) {
+    found.add(m[1].toLowerCase());
+  }
+  return [...found];
+}
+
+function extractMentions(body: string): string[] {
+  const found = new Set<string>();
+  for (const m of body.matchAll(MENTION_RE)) {
+    found.add(m[1].toLowerCase());
+  }
+  return [...found];
+}
+
+function linkHashtagsForPost(postId: number, body: string) {
+  const db = getDb();
+  for (const tag of extractHashtags(body)) {
+    db.prepare(SQL.upsertHashtag).run({ tag });
+    const row = db.prepare(SQL.hashtagByTag).get({ tag }) as { id: number } | undefined;
+    if (row) db.prepare(SQL.linkPostHashtag).run({ post_id: postId, hashtag_id: row.id });
+  }
+}
+
+function insertNotification(input: {
+  user_id: number;
+  actor_id: number;
+  type: NotificationType;
+  post_id: number | null;
+  comment_id: number | null;
+}) {
+  if (input.user_id === input.actor_id) return;
+  try {
+    getDb().prepare(SQL.insertNotification).run(input);
+  } catch {
+    /* FK / CHECK failures are non-fatal for notification side effects */
+  }
+}
+
+function createMentionsFromBody(opts: {
+  actorId: number;
+  body: string;
+  postId: number | null;
+  commentId: number | null;
+}) {
+  const db = getDb();
+  for (const username of extractMentions(opts.body)) {
+    const user = getUserByUsername(username);
+    if (!user || user.id === opts.actorId) continue;
+    db.prepare(SQL.insertMention).run({
+      mentioned_user_id: user.id,
+      post_id: opts.postId,
+      comment_id: opts.commentId,
+    });
+    insertNotification({
+      user_id: user.id,
+      actor_id: opts.actorId,
+      type: "mention",
+      post_id: opts.postId,
+      comment_id: opts.commentId,
+    });
+  }
+}
+
+export function searchUsers(
+  q: string,
+  viewerId: Viewer,
+  limit = 20,
+): { users: SuggestedUser[]; fts_query: string | null; trace: QueryTrace } {
+  const fts = buildFtsQuery(q);
+  const lim = clampLimit(limit);
+  if (!fts) {
+    return {
+      users: [],
+      fts_query: null,
+      trace: {
+        label: "Search users (empty query)",
+        sql: SQL.searchUsers,
+        params: { q: null, viewer: viewerId ?? null, limit: lim },
+        columns: [],
+        rows: [],
+        note: "FTS5 MATCH needs at least one alphanumeric token.",
+      },
+    };
+  }
+  const params = { q: fts, viewer: viewerId ?? null, limit: lim };
+  const rows = getDb().prepare(SQL.searchUsers).all(params) as Record<string, unknown>[];
+  const users: SuggestedUser[] = rows.map((r) => ({
+    ...publicUser(r),
+    is_following: Boolean(r.is_following),
+    follower_count: r.follower_count as number,
+  }));
+  return {
+    users,
+    fts_query: fts,
+    trace: {
+      label: "Search users (FTS5)",
+      sql: SQL.searchUsers,
+      params,
+      columns: rows[0] ? Object.keys(rows[0]) : [],
+      rows,
+      note: "users_fts MATCH with content=users. Client q is tokenized into a safe FTS expression (no operator injection).",
+    },
+  };
+}
+
+export function searchPosts(
+  q: string,
+  viewerId: Viewer,
+  limit = 20,
+): { posts: PostView[]; fts_query: string | null; trace: QueryTrace } {
+  const fts = buildFtsQuery(q);
+  const lim = clampLimit(limit);
+  if (!fts) {
+    return {
+      posts: [],
+      fts_query: null,
+      trace: {
+        label: "Search posts (empty query)",
+        sql: SQL.searchPosts,
+        params: { q: null, viewer: viewerId ?? null, limit: lim },
+        columns: [],
+        rows: [],
+        note: "FTS5 MATCH needs at least one alphanumeric token.",
+      },
+    };
+  }
+  const params = { q: fts, viewer: viewerId ?? null, limit: lim };
+  const { posts, raw, columns } = postRows(SQL.searchPosts, params);
+  return {
+    posts,
+    fts_query: fts,
+    trace: {
+      label: "Search posts (FTS5)",
+      sql: SQL.searchPosts,
+      params,
+      columns,
+      rows: raw,
+      note: "posts_fts MATCH on body; joined back to posts + users for PostView.",
+    },
+  };
+}
+
+export function searchHashtags(q: string, limit = 20): { hashtags: HashtagView[]; fts_query: string | null; trace: QueryTrace } {
+  const fts = buildFtsQuery(q.replace(/^#/, ""));
+  const lim = clampLimit(limit);
+  if (!fts) {
+    return {
+      hashtags: [],
+      fts_query: null,
+      trace: {
+        label: "Search hashtags (empty query)",
+        sql: SQL.searchHashtags,
+        params: { q: null, limit: lim },
+        columns: [],
+        rows: [],
+        note: "FTS5 MATCH needs at least one alphanumeric token.",
+      },
+    };
+  }
+  const params = { q: fts, limit: lim };
+  const rows = getDb().prepare(SQL.searchHashtags).all(params) as Record<string, unknown>[];
+  const hashtags: HashtagView[] = rows.map((r) => ({
+    id: r.id as number,
+    tag: r.tag as string,
+    created_at: r.created_at as string,
+    post_count: r.post_count as number,
+  }));
+  return {
+    hashtags,
+    fts_query: fts,
+    trace: {
+      label: "Search hashtags (FTS5)",
+      sql: SQL.searchHashtags,
+      params,
+      columns: rows[0] ? Object.keys(rows[0]) : [],
+      rows,
+      note: "hashtags_fts MATCH; post_count from post_hashtags.",
+    },
+  };
+}
+
+export function getTrendingHashtags(limit = 10): { hashtags: HashtagView[]; trace: QueryTrace } {
+  const lim = Math.max(1, Math.min(50, Math.floor(limit || 10)));
+  const params = { limit: lim };
+  const rows = getDb().prepare(SQL.trendingHashtags).all(params) as Record<string, unknown>[];
+  const hashtags: HashtagView[] = rows.map((r) => ({
+    id: r.id as number,
+    tag: r.tag as string,
+    created_at: r.created_at as string,
+    post_count: r.post_count as number,
+  }));
+  return {
+    hashtags,
+    trace: {
+      label: "Trending hashtags",
+      sql: SQL.trendingHashtags,
+      params,
+      columns: rows[0] ? Object.keys(rows[0]) : ["id", "tag", "created_at", "post_count"],
+      rows,
+      note: "Ranked by COUNT(post_hashtags) — simple frequency, not realtime ranking.",
+    },
+  };
+}
+
+export function getPostsByHashtag(
+  tag: string,
+  viewerId: Viewer,
+  opts: { limit?: number; cursor?: FeedCursor | null } = {},
+): { posts: PostView[]; next_cursor: string | null; trace: QueryTrace } {
+  const normalized = tag.trim().toLowerCase().replace(/^#/, "");
+  if (!/^[a-z0-9_]{1,50}$/.test(normalized)) {
+    throw new DbError("VALIDATION_ERROR", "Invalid hashtag", "tag");
+  }
+  const limit = clampLimit(opts.limit);
+  const params = {
+    tag: normalized,
+    viewer: viewerId ?? null,
+    limit: limit + 1,
+    cursor_created_at: opts.cursor?.created_at ?? null,
+    cursor_id: opts.cursor?.id ?? null,
+  };
+  const { posts, raw, columns } = postRows(SQL.postsByHashtag, params);
+  const hasMore = posts.length > limit;
+  const page = posts.slice(0, limit);
+  const last = page[page.length - 1];
+  return {
+    posts: page,
+    next_cursor: hasMore && last ? encodeFeedCursor({ created_at: last.created_at, id: last.id }) : null,
+    trace: {
+      label: "Posts with #" + normalized,
+      sql: SQL.postsByHashtag,
+      params,
+      columns,
+      rows: raw.slice(0, limit),
+      note: "Join posts → post_hashtags → hashtags; keyset on (created_at, id).",
+    },
+  };
+}
+
+function notificationRows(sql: string, params: Record<string, unknown>) {
+  const stmt = getDb().prepare(sql).raw(true);
+  const columns = stmt.columns().map((c, i) => (i === 6 ? "actor_id" : i === 11 ? "actor_created_at" : c.name));
+  const rows = stmt.all(params) as unknown[][];
+  const notifications: NotificationView[] = rows.map((v) => ({
+    id: v[0] as number,
+    type: v[1] as NotificationType,
+    post_id: v[2] as number | null,
+    comment_id: v[3] as number | null,
+    read_at: v[4] as string | null,
+    created_at: v[5] as string,
+    actor: {
+      id: v[6] as number,
+      username: v[7] as string,
+      display_name: v[8] as string,
+      bio: v[9] as string | null,
+      avatar_url: v[10] as string | null,
+      created_at: v[11] as string,
+    },
+  }));
+  const raw = rows.map((v) => Object.fromEntries(columns.map((c, i) => [c, v[i]])));
+  return { notifications, raw, columns };
+}
+
+export function getNotifications(
+  viewerId: number,
+  opts: { limit?: number; cursor?: FeedCursor | null } = {},
+): { notifications: NotificationView[]; next_cursor: string | null; unread_count: number; trace: QueryTrace } {
+  const limit = clampLimit(opts.limit);
+  const params = {
+    viewer: viewerId,
+    limit: limit + 1,
+    cursor_created_at: opts.cursor?.created_at ?? null,
+    cursor_id: opts.cursor?.id ?? null,
+  };
+  const { notifications, raw, columns } = notificationRows(SQL.notifications, params);
+  const hasMore = notifications.length > limit;
+  const page = notifications.slice(0, limit);
+  const last = page[page.length - 1];
+  const unread_count = (
+    getDb().prepare(SQL.unreadNotificationCount).get({ viewer: viewerId }) as { unread_count: number }
+  ).unread_count;
+  return {
+    notifications: page,
+    next_cursor: hasMore && last ? encodeFeedCursor({ created_at: last.created_at, id: last.id }) : null,
+    unread_count,
+    trace: {
+      label: "Notifications inbox",
+      sql: SQL.notifications,
+      params,
+      columns,
+      rows: raw.slice(0, limit),
+      note: "Keyset on (created_at, id). Types: like, follow, comment, mention (plus seed demos for repost/quote/message).",
+    },
+  };
+}
+
+export function getUnreadNotificationCount(viewerId: number): { unread_count: number; trace: QueryTrace } {
+  const params = { viewer: viewerId };
+  const unread_count = (getDb().prepare(SQL.unreadNotificationCount).get(params) as { unread_count: number }).unread_count;
+  return {
+    unread_count,
+    trace: {
+      label: "Unread notification count",
+      sql: SQL.unreadNotificationCount,
+      params,
+      columns: ["unread_count"],
+      rows: [{ unread_count }],
+      note: "Badge = COUNT(*) WHERE read_at IS NULL. Refreshed on navigation (no realtime).",
+    },
+  };
+}
+
+export function markNotificationsRead(
+  viewerId: number,
+  ids?: number[] | null,
+): { marked: number; unread_count: number; trace: QueryTrace } {
+  const db = getDb();
+  let marked = 0;
+  let sql: string = SQL.markAllNotificationsRead;
+  let params: Record<string, unknown> = { viewer: viewerId };
+  if (ids && ids.length > 0) {
+    const unique = [...new Set(ids.filter((n) => Number.isSafeInteger(n) && n > 0))].slice(0, 100);
+    const stmt = db.prepare(SQL.markNotificationRead);
+    const tx = db.transaction((list: number[]) => {
+      for (const id of list) marked += stmt.run({ viewer: viewerId, id }).changes;
+    });
+    tx(unique);
+    sql = SQL.markNotificationRead;
+    params = { viewer: viewerId, ids: unique };
+  } else {
+    marked = db.prepare(SQL.markAllNotificationsRead).run({ viewer: viewerId }).changes;
+  }
+  const unread_count = (db.prepare(SQL.unreadNotificationCount).get({ viewer: viewerId }) as { unread_count: number })
+    .unread_count;
+  return {
+    marked,
+    unread_count,
+    trace: {
+      label: ids && ids.length > 0 ? "Mark selected notifications read" : "Mark all notifications read",
+      sql,
+      params,
+      columns: ["marked", "unread_count"],
+      rows: [{ marked, unread_count }],
+      note: "Sets read_at = now() for unread rows owned by the viewer.",
+    },
   };
 }
 

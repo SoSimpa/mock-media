@@ -86,6 +86,27 @@ export interface SuggestedUser extends PublicUser {
   follower_count: number
 }
 
+export interface HashtagView {
+  id: number
+  tag: string
+  created_at: string
+  post_count: number
+}
+
+export type NotificationType = 'like' | 'follow' | 'comment' | 'mention' | 'repost' | 'quote' | 'message'
+
+export interface NotificationView {
+  id: number
+  type: NotificationType
+  post_id: number | null
+  comment_id: number | null
+  read_at: string | null
+  created_at: string
+  actor: PublicUser
+}
+
+export type FeedTab = 'following' | 'for_you'
+
 export interface SessionUser {
   user: PublicUser
 }
