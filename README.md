@@ -112,6 +112,7 @@ npm run db:seed    # re-apply seed.sql (keeps schema; runs pending migrations fi
 npm run seed:views -- --count=10000   # synthetic view_events (optional)
 npm run etl:views                     # Python incremental view rollups
 npm run etl:views -- --rebuild        # full recompute
+npm run bench:views -- --write-docs   # 5M scale bench → docs/benchmarks.md (datasets gitignored)
 npm run dq:views                      # Python DQ checks (fail loudly)
 npm run warehouse:build               # incremental dbt-duckdb → DuckDB + Parquet
 npm run warehouse:build -- --partition-date=YYYY-MM-DD  # rebuild one day
@@ -187,6 +188,7 @@ Schema highlights for Milestone 2: notifications, FTS5 search, `edited_at`, loca
 | `db/migrations/` | Upgrade scripts from older schemas |
 | `docs/pipeline.md` | Python ETL + dbt + Dagster orchestration |
 | `docs/contracts.md` | Analytics event `schema_version` + dead-letter |
+| `docs/benchmarks.md` | 5–10M view_events scale bench + EXPLAIN before/after |
 | `docs/warehouse.md` | Star schema / Parquet / lineage |
 | `docs/compose.md` | Docker Compose (web + Dagster) + seeding |
 License: [MIT](./LICENSE).

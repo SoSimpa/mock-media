@@ -3,6 +3,9 @@
 Educational notes for the main analytics queries. Run against a seeded DB after
 `npm run seed:views` + `npm run etl:views` (throwaway copy — never commit `data/`).
 
+For **5–10M** scale timings + before/after EXPLAIN captured by the harness, see
+[`docs/benchmarks.md`](../docs/benchmarks.md) (`npm run bench:views -- --write-docs`).
+
 ```bash
 sqlite3 data/app.db
 PRAGMA foreign_keys = ON;
