@@ -128,6 +128,7 @@ Guided tours and catalog:
 - **`/learn`** — short lessons on hashing, JWTs, joins/feeds, indexes/keyset paging, cascades, and view analytics (raw vs rollups / watermarks).
 - **`/schema`** — live schema explorer (tables/columns/indexes/FKs from `sqlite_master` + PRAGMA) with a relationship diagram.
 - **`/analytics`** — author post stats (top by views / avg dwell) from ETL rollups.
+- **`/insights`** — platform DAU/WAU/MAU, retention heatmap, activation funnel (SQL in Under the Hood).
 
 Chrome polish: dark mode (**D**), keyboard shortcuts (**?**), visible `:focus-visible` rings, `app/not-found.tsx` / `error.tsx` / `loading.tsx`, and a Mock Media favicon (`app/icon.tsx`).
 
