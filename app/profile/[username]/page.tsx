@@ -162,12 +162,39 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
                     name="avatar_url"
                     value={avatarUrl}
                     onChange={(e) => setAvatarUrl(e.target.value)}
-                    placeholder="https://… or /path.png"
+                    placeholder="https://… or /api/media/…"
                     className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-[#18453B]"
                   />
                   <span className="mt-1 block text-xs text-slate-500">
-                    URL or site-relative path. Binary image upload lands in the media PR.
+                    http(s) URL, site-relative path, or upload a local image below.
                   </span>
+                </label>
+                <label className="block text-sm">
+                  <span className="font-medium text-slate-700">Upload avatar</span>
+                  <input
+                    type="file"
+                    name="avatar_file"
+                    data-testid="avatar-file-input"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    className="mt-1 block w-full text-sm"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0]
+                      if (!file || !profile) return
+                      setEditBusy(true)
+                      setEditError(null)
+                      try {
+                        const up = await getApi().uploadImage(file, 'avatar')
+                        setAvatarUrl(up.url)
+                        setActionTraces(up.trace)
+                        setHoodOpen(true)
+                      } catch (err) {
+                        setEditError(err instanceof Error ? err.message : 'Upload failed.')
+                      } finally {
+                        setEditBusy(false)
+                        e.target.value = ''
+                      }
+                    }}
+                  />
                 </label>
                 <div className="flex items-center gap-2">
                   <button
