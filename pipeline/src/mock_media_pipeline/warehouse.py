@@ -58,6 +58,7 @@ class WarehouseResult:
     rows: dict[str, int]
     reconciliation: list[dict[str, Any]]
     elapsed_ms: int
+    partition_date: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -65,6 +66,7 @@ class WarehouseResult:
             "duckdb_path": self.duckdb_path,
             "parquet_dir": self.parquet_dir,
             "full_rebuild": self.full_rebuild,
+            "partition_date": self.partition_date,
             "rows": self.rows,
             "reconciliation": self.reconciliation,
             "elapsed_ms": self.elapsed_ms,
@@ -77,14 +79,18 @@ def _run_dbt(
     sqlite_path: Path,
     duckdb_path: Path,
     full_refresh: bool = False,
+    partition_date: str | None = None,
 ) -> None:
     env = os.environ.copy()
     env["MOCK_MEDIA_SQLITE"] = str(sqlite_path.resolve())
     env["MOCK_MEDIA_DUCKDB"] = str(duckdb_path.resolve())
     env["DBT_PROFILES_DIR"] = str(dbt_dir())
     cmd = ["dbt", *args, "--project-dir", str(dbt_dir()), "--profiles-dir", str(dbt_dir())]
+    # --full-refresh only for explicit rebuilds (never the default incremental path).
     if full_refresh and args and args[0] in {"run", "build"}:
         cmd.append("--full-refresh")
+    if partition_date and args and args[0] in {"run", "build"}:
+        cmd.extend(["--vars", json.dumps({"partition_date": partition_date})])
     proc = subprocess.run(cmd, cwd=str(dbt_dir()), env=env, capture_output=True, text=True)
     if proc.returncode != 0:
         sys.stderr.write(proc.stdout or "")
@@ -149,7 +155,15 @@ def build_warehouse(
     sqlite_path: Path | str | None = None,
     full_rebuild: bool = False,
     skip_tests: bool = False,
+    partition_date: str | None = None,
 ) -> WarehouseResult:
+    """Build warehouse via dbt.
+
+    Incremental facts use DuckDB ``delete+insert`` (not ``merge``). Pass
+    ``partition_date`` (YYYY-MM-DD) so a daily run only rebuilds that day;
+    omit it to use watermark filters on ``ingested_at`` / ``created_at``.
+    ``full_rebuild`` is the only path that passes ``dbt --full-refresh``.
+    """
     t0 = time.time()
     root = repo_root()
     sqlite = Path(sqlite_path) if sqlite_path else Path(
@@ -172,6 +186,7 @@ def build_warehouse(
         sqlite_path=sqlite,
         duckdb_path=paths["db"],
         full_refresh=full_rebuild,
+        partition_date=None if full_rebuild else partition_date,
     )
 
     rows = export_parquet(paths["db"], paths["out"])
@@ -186,6 +201,7 @@ def build_warehouse(
         "rows": rows,
         "reconciliation": reconciliation,
         "full_rebuild": full_rebuild,
+        "partition_date": partition_date,
     }
     paths["meta"].write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
 
@@ -197,4 +213,5 @@ def build_warehouse(
         rows=rows,
         reconciliation=reconciliation,
         elapsed_ms=elapsed_ms,
+        partition_date=partition_date,
     )

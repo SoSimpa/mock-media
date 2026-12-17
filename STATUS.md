@@ -1,5 +1,6 @@
 # Status
 
+- 2026-12-17 ~2:50 AM ET: **PR A** (#23) incremental warehouse fix — DuckDB `delete+insert` (drop `merge`); `--partition-date` for daily rebuilds; `--full-refresh` only on `--full-rebuild`. Idempotency tests. **Do not merge** — Anton reviews. Rebase PR B (#24) / PR C after this lands on the A tip.
 - 2026-12-17 ~2:15 AM ET: **PR A** Python + dbt pipeline in flight (`cursor/python-dbt-pipeline-c857`) off `main` @ `4b0b4af`. Ports etl/dq/interest to `pipeline/`, dbt-duckdb warehouse + Parquet, TS↔Python parity tests, docs + lineage screenshot. Dagster/Compose deferred to PR B/C. **Do not merge** — Anton reviews.
 - 2026-12-17 ~12:40 AM ET: Engagement insights PR stacked (`cursor/m25-engagement-insights-ec8b`). `/insights` DAU/WAU/MAU + stickiness, retention heatmap, activation funnel, Under the Hood SQL. Anton merge approval: bottom-up onto main after green (#15→#16→insights). Do not merge without verifying content on main.
 - 2026-12-17 ~12:35 AM ET: Analytics warehouse PR stacked (`cursor/m25-analytics-warehouse-ec8b` / PR #16 on view-analytics). `npm run warehouse:build` → DuckDB + Parquet star schema; `/learn` OLTP vs OLAP; `docs/warehouse.md`.

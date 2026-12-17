@@ -50,6 +50,8 @@ Parity tests: `pipeline/tests/test_parity_ts_python.py`.
 
 See [`docs/warehouse.md`](warehouse.md). Flow: attach SQLite → dbt staging/marts → tests → Parquet export.
 
+Incremental facts (`fact_post_views`, `fact_engagement`) use DuckDB `delete+insert` (not `merge`). Optional `--partition-date=YYYY-MM-DD` rebuilds one day; default incremental uses watermarks. **`--full-refresh` only** with `npm run warehouse:build -- --full-rebuild`.
+
 ## Orchestration (deferred)
 
 `mock_media_pipeline.orchestration` is a **stub** describing the intended step order. Full Dagster assets/schedules/UI → **PR B**. Compose + CI gates → **PR C**.

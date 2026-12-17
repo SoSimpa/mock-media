@@ -3,8 +3,9 @@
 Mock Media keeps **OLTP** in SQLite (`data/app.db`) for the live app, and builds an **OLAP** star schema with **dbt-duckdb** for teaching analytics queries.
 
 ```bash
-npm run warehouse:build                 # dbt build + Parquet export
-npm run warehouse:build -- --full-rebuild
+npm run warehouse:build                              # incremental dbt build + Parquet
+npm run warehouse:build -- --partition-date=2026-12-01  # rebuild one day (delete+insert)
+npm run warehouse:build -- --full-rebuild            # only path that passes dbt --full-refresh
 ```
 
 **Preferred path (PR A):** Python `mm-warehouse` → `dbt build` (staging → dims → facts) → Parquet under `warehouse/out/`.
@@ -82,7 +83,7 @@ erDiagram
 ## Design notes
 
 - **Surrogate keys** (`*_sk`) join facts to dims; natural keys (`user_id`, `event_id`, `source_pk`) reconcile to SQLite.
-- **Incremental** `fact_post_views` / `fact_engagement` (dbt `merge` on natural keys). Dims and `fact_posts` are full tables (small local demo).
+- **Incremental** `fact_post_views` / `fact_engagement` use DuckDB-compatible `delete+insert` on natural keys (`event_id` / `source_table+source_pk`). Optional `partition_date` (YYYY-MM-DD) rebuilds only that day; otherwise a watermark on `ingested_at` / `created_at` applies. **`--full-refresh` only** via `mm-warehouse --full-rebuild` (or an explicit Dagster config flag on PR B). Dims and `fact_posts` remain full tables (small local demo).
 - **Tests:** unique / not_null / relationships / accepted_values + singular reconciliation tests vs OLTP counts; source freshness on `view_events`.
 - **Exposures:** `/analytics` and `/insights` declared in `dbt/models/marts/exposures.yml`.
 - **Docs:** `cd dbt && dbt docs generate` (after a warehouse build).

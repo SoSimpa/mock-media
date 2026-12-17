@@ -21,7 +21,7 @@ Prefer the npm wrappers from the repo root (`npm run etl:views`, etc.). Direct e
 | `mm-etl-views` | Incremental `view_events` → `post_stats_*` |
 | `mm-dq-views` | Data-quality checks (exit 1 on failure) |
 | `mm-etl-interest` | Rebuild `user_interest` + engagement counters |
-| `mm-warehouse` | `dbt run` + tests + Parquet export |
+| `mm-warehouse` | `dbt build` + tests + Parquet (`--partition-date`, `--full-rebuild`) |
 
 ## Tests / lint
 

@@ -93,8 +93,9 @@ npm run seed:views -- --count=10000   # synthetic view_events (optional)
 npm run etl:views                     # Python incremental view rollups
 npm run etl:views -- --rebuild        # full recompute
 npm run dq:views                      # Python DQ checks (fail loudly)
-npm run warehouse:build               # dbt-duckdb → DuckDB + Parquet star schema
-npm run warehouse:build -- --full-rebuild
+npm run warehouse:build               # incremental dbt-duckdb → DuckDB + Parquet
+npm run warehouse:build -- --partition-date=YYYY-MM-DD  # rebuild one day
+npm run warehouse:build -- --full-rebuild               # only path with dbt --full-refresh
 npm run etl:interest                  # Python user_interest + engagement counters
 npm run pipeline:test                 # pytest (incl. TS↔Python parity)
 npm run pipeline:lint                 # ruff

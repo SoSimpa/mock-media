@@ -2,7 +2,7 @@
   config(
     materialized='incremental',
     unique_key=['source_table', 'source_pk'],
-    incremental_strategy='merge',
+    incremental_strategy='delete+insert',
     on_schema_change='sync_all_columns'
   )
 }}
@@ -11,7 +11,13 @@ with src as (
   select *
   from {{ ref('stg_engagement') }}
   {% if is_incremental() %}
-    where created_at > (select coalesce(max(created_at), timestamp '1970-01-01') from {{ this }})
+    {% if var('partition_date', '') != '' %}
+      where cast(created_at as date) = cast('{{ var("partition_date") }}' as date)
+    {% else %}
+      where created_at > (
+        select coalesce(max(created_at), timestamp '1970-01-01') from {{ this }}
+      )
+    {% endif %}
   {% endif %}
 )
 select

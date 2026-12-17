@@ -84,6 +84,12 @@ def etl_interest_main(argv: list[str] | None = None) -> None:
 def warehouse_main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="mm-warehouse")
     parser.add_argument("--full-rebuild", "--rebuild", action="store_true", dest="full_rebuild")
+    parser.add_argument(
+        "--partition-date",
+        type=str,
+        default=None,
+        help="YYYY-MM-DD — rebuild only this day in incremental facts (delete+insert)",
+    )
     parser.add_argument("--db", type=Path, default=None)
     parser.add_argument("--skip-tests", action="store_true")
     args = parser.parse_args(argv)
@@ -92,6 +98,7 @@ def warehouse_main(argv: list[str] | None = None) -> None:
             sqlite_path=args.db,
             full_rebuild=args.full_rebuild,
             skip_tests=args.skip_tests,
+            partition_date=args.partition_date,
         )
     except Exception as err:
         print(err, file=sys.stderr)
