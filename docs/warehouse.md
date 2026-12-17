@@ -83,7 +83,7 @@ erDiagram
 ## Design notes
 
 - **Surrogate keys** (`*_sk`) join facts to dims; natural keys (`user_id`, `event_id`, `source_pk`) reconcile to SQLite.
-- **Incremental** `fact_post_views` / `fact_engagement` use DuckDB-compatible `delete+insert` on natural keys (`event_id` / `source_table+source_pk`). Optional `partition_date` (YYYY-MM-DD) rebuilds only that day; otherwise a watermark on `ingested_at` / `created_at` applies. **`--full-refresh` only** via `mm-warehouse --full-rebuild` (or an explicit Dagster config flag on PR B). Dims and `fact_posts` remain full tables (small local demo).
+- **Incremental** `fact_post_views` / `fact_engagement` use DuckDB-compatible `delete+insert` on natural keys (`event_id` / `source_table+source_pk`). Optional `partition_date` (YYYY-MM-DD) rebuilds only that day; otherwise a watermark on `ingested_at` / `created_at` applies. **`--full-refresh` only** via `mm-warehouse --full-rebuild` or Dagster op config `full_refresh: true` on `mock_media_dbt_assets`. Dims and `fact_posts` remain full tables (small local demo).
 - **Tests:** unique / not_null / relationships / accepted_values + singular reconciliation tests vs OLTP counts; source freshness on `view_events`.
 - **Exposures:** `/analytics` and `/insights` declared in `dbt/models/marts/exposures.yml`.
 - **Docs:** `cd dbt && dbt docs generate` (after a warehouse build).

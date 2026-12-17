@@ -1,10 +1,11 @@
 """dagster-dbt assets for the mock_media dbt-duckdb project."""
 
+import json
 import os
 from collections.abc import Mapping
 from typing import Any
 
-from dagster import AssetKey, BackfillPolicy
+from dagster import AssetKey, BackfillPolicy, Config
 from dagster_dbt import (
     DagsterDbtTranslator,
     DagsterDbtTranslatorSettings,
@@ -43,6 +44,12 @@ class MockMediaDbtTranslator(DagsterDbtTranslator):
         return GROUP_DBT
 
 
+class DbtBuildConfig(Config):
+    """Op config — ``full_refresh`` is the only path that passes ``dbt --full-refresh``."""
+
+    full_refresh: bool = False
+
+
 @dbt_assets(
     manifest=dbt_project.manifest_path,
     project=dbt_project,
@@ -51,14 +58,22 @@ class MockMediaDbtTranslator(DagsterDbtTranslator):
     backfill_policy=BackfillPolicy.single_run(),
     retry_policy=DEFAULT_RETRY,
 )
-def mock_media_dbt_assets(context, dbt: DbtCliResource):
-    """Run `dbt build` for the selected models (includes tests)."""
+def mock_media_dbt_assets(context, config: DbtBuildConfig, dbt: DbtCliResource):
+    """Run ``dbt build`` incrementally for the partition (delete+insert)."""
     sqlite = sqlite_path()
     duck = warehouse_paths()["db"]
     duck.parent.mkdir(parents=True, exist_ok=True)
     os.environ["MOCK_MEDIA_SQLITE"] = str(sqlite.resolve())
     os.environ["MOCK_MEDIA_DUCKDB"] = str(duck.resolve())
     os.environ["DBT_PROFILES_DIR"] = str(dbt_project.project_dir)
-    # DuckDB adapter rejects incremental_strategy='merge' on re-runs; local teaching
-    # builds use --full-refresh (same as mm-warehouse --full-rebuild).
-    yield from dbt.cli(["build", "--full-refresh"], context=context).stream()
+
+    args = ["build"]
+    if config.full_refresh:
+        args.append("--full-refresh")
+        context.log.info("dbt full_refresh=true (explicit rebuild)")
+    else:
+        partition = context.partition_key
+        args.extend(["--vars", json.dumps({"partition_date": partition})])
+        context.log.info("dbt incremental partition_date=%s", partition)
+
+    yield from dbt.cli(args, context=context).stream()
