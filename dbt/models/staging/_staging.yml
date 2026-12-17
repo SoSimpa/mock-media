@@ -1,0 +1,27 @@
+version: 2
+
+models:
+  - name: stg_users
+    columns:
+      - name: user_id
+        tests: [unique, not_null]
+  - name: stg_posts
+    columns:
+      - name: post_id
+        tests: [unique, not_null]
+  - name: stg_view_events
+    columns:
+      - name: event_id
+        tests: [unique, not_null]
+      - name: surface
+        tests:
+          - accepted_values:
+              values: ["feed", "profile", "post"]
+  - name: stg_engagement
+    columns:
+      - name: event_type
+        tests:
+          - accepted_values:
+              values: ["like", "comment", "repost", "follow", "bookmark"]
+      - name: source_pk
+        tests: [not_null]

@@ -172,7 +172,9 @@ Coverage for M2 on `main` (foundation→DMs + teaching polish) plus M2.5 view an
 | DMs + block/mute/report | `dms-moderation.test.ts` | `dms-moderation.spec.ts` | critical: DMs + moderation/report |
 | Schema explorer / lessons / dark mode / shortcuts | `schema-introspect.test.ts` | `teaching-polish.spec.ts` | — |
 | View analytics (ingest/ETL/DQ/author UI) | `view-analytics.test.ts` | `view-analytics.spec.ts` | — |
-| Warehouse export (DuckDB/Parquet) | `warehouse.test.ts` | — | — |
+| Warehouse export (DuckDB/Parquet) | `warehouse.test.ts` (legacy TS) + `npm run warehouse:build` (dbt) | — | — |
+| Python ETL / DQ / interest + TS parity | `pipeline/tests` (pytest) | — | — |
+| dbt models / singular reconciliation | `dbt test` via `mm-warehouse` | — | — |
 | Engagement insights (DAU/retention/funnel) | `insights.test.ts` | `insights.spec.ts` | — |
 
 **Deferred / out of scope:** link previews; hosting; leaving SQLite; live-service overhaul (websockets/SSE for DMs + notifications) — see `PLAN.md` post-M2 note. Who-viewed lists intentionally omitted (privacy).

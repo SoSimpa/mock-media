@@ -430,10 +430,11 @@ Response includes `trace` when `?trace=1` for Under the Hood. UI: `/insights`.
 |---|---|
 | `npm run seed:views -- --count=100000` | Synthetic realistic `view_events` |
 | `npm run seed:engagement -- --weeks=8` | Multi-week likes/views + staggered signups |
-| `npm run etl:views` | Incremental watermark ETL (idempotent) |
+| `npm run etl:views` | Python incremental watermark ETL (idempotent); `etl:views:ts` = legacy |
 | `npm run etl:views -- --rebuild` | Full recompute (`--backfill` alias) |
-| `npm run dq:views` | DQ checks — exits non-zero on failure |
-| `npm run warehouse:build` | SQLite → DuckDB/Parquet star schema |
+| `npm run dq:views` | Python DQ checks — exits non-zero on failure |
+| `npm run etl:interest` | Python `user_interest` + engagement counters |
+| `npm run warehouse:build` | dbt-duckdb → DuckDB/Parquet star schema (TS builder deprecated) |
 
 ## Skips (this surface)
 
