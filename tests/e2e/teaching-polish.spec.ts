@@ -30,12 +30,25 @@ test.describe('teaching pages and polish chrome', () => {
 
   test('dark mode toggle flips the html.dark class', async ({ page }) => {
     await page.goto('/feed')
-    await page.evaluate(() => localStorage.setItem('mm-theme', 'light'))
+    await page.context().addCookies([
+      {
+        name: 'mm_prefs',
+        value: encodeURIComponent('theme=light&text_size=default&density=comfortable&reduced_motion=0&high_contrast=0'),
+        domain: '127.0.0.1',
+        path: '/',
+      },
+    ])
     await page.reload()
     await expect(page.locator('html')).not.toHaveClass(/dark/)
     await page.getByTestId('theme-toggle').click()
     await expect(page.locator('html')).toHaveClass(/dark/)
-    await expect.poll(async () => page.evaluate(() => localStorage.getItem('mm-theme'))).toBe('dark')
+    await expect
+      .poll(async () => {
+        const cookies = await page.context().cookies()
+        const prefs = cookies.find((c) => c.name === 'mm_prefs')
+        return prefs ? decodeURIComponent(prefs.value) : ''
+      })
+      .toContain('theme=dark')
   })
 
   test('keyboard shortcut help opens from the header button', async ({ page }) => {

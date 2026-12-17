@@ -447,10 +447,11 @@ export const SQL = {
 
   bookmarkCursor: "SELECT created_at FROM bookmarks WHERE user_id = @viewer AND post_id = @post_id",
 
-  userById: "SELECT id, username, email, display_name, bio, avatar_url, created_at, updated_at FROM users WHERE id = @id",
-  userByUsername: "SELECT id, username, email, display_name, bio, avatar_url, created_at, updated_at FROM users WHERE username = @username",
+  userById: "SELECT id, username, email, display_name, bio, avatar_url, token_version, created_at, updated_at FROM users WHERE id = @id",
+  userByUsername: "SELECT id, username, email, display_name, bio, avatar_url, token_version, created_at, updated_at FROM users WHERE username = @username",
+  userTokenVersion: "SELECT token_version FROM users WHERE id = @id",
   /** Login lookup: includes password_hash, for the server-side bcrypt compare only. */
-  loginLookup: "SELECT id, username, email, password_hash, display_name, bio, avatar_url, created_at FROM users WHERE username = @login OR email = @login",
+  loginLookup: "SELECT id, username, email, password_hash, display_name, bio, avatar_url, token_version, created_at FROM users WHERE username = @login OR email = @login",
   insertUser: "INSERT INTO users (username, email, password_hash, display_name) VALUES (@username, @email, @password_hash, @display_name)",
   updateProfile: [
     "UPDATE users SET display_name = @display_name,",
@@ -459,10 +460,60 @@ export const SQL = {
     "  updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",
     "WHERE id = @id",
   ].join(" "),
+  updateUsername: [
+    "UPDATE users SET username = @username,",
+    "  updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",
+    "WHERE id = @id",
+  ].join(" "),
+  updatePasswordAndBumpTv: [
+    "UPDATE users SET password_hash = @password_hash,",
+    "  token_version = token_version + 1,",
+    "  updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",
+    "WHERE id = @id",
+  ].join(" "),
+  userByEmail: "SELECT id, username, email, display_name, bio, avatar_url, token_version, created_at, updated_at FROM users WHERE email = @email",
 
-  inspectUsersTable: "SELECT id, username, email, password_hash, display_name, created_at FROM users ORDER BY id",
+  insertPasswordResetToken: [
+    "INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)",
+    "VALUES (@user_id, @token_hash, @expires_at)",
+  ].join(" "),
+  findPasswordResetToken: [
+    "SELECT id, user_id, token_hash, expires_at, used_at, created_at",
+    "FROM password_reset_tokens WHERE token_hash = @token_hash",
+  ].join(" "),
+  markPasswordResetUsed: [
+    "UPDATE password_reset_tokens SET used_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",
+    "WHERE id = @id AND used_at IS NULL",
+  ].join(" "),
+  insertEmailOutbox: [
+    "INSERT INTO email_outbox (kind, to_email, subject, body, meta_json)",
+    "VALUES (@kind, @to_email, @subject, @body, @meta_json)",
+  ].join(" "),
+  listEmailOutbox: [
+    "SELECT id, kind, to_email, subject, body, meta_json, created_at",
+    "FROM email_outbox ORDER BY created_at DESC, id DESC LIMIT @limit",
+  ].join(" "),
+
+  getUserSettings: [
+    "SELECT user_id, theme, text_size, reduced_motion, high_contrast, density, updated_at",
+    "FROM user_settings WHERE user_id = @user_id",
+  ].join(" "),
+  upsertUserSettings: [
+    "INSERT INTO user_settings (user_id, theme, text_size, reduced_motion, high_contrast, density, updated_at)",
+    "VALUES (@user_id, @theme, @text_size, @reduced_motion, @high_contrast, @density,",
+    "  strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
+    "ON CONFLICT(user_id) DO UPDATE SET",
+    "  theme = excluded.theme,",
+    "  text_size = excluded.text_size,",
+    "  reduced_motion = excluded.reduced_motion,",
+    "  high_contrast = excluded.high_contrast,",
+    "  density = excluded.density,",
+    "  updated_at = excluded.updated_at",
+  ].join(" "),
+
+  inspectUsersTable: "SELECT id, username, email, password_hash, display_name, token_version, created_at FROM users ORDER BY id",
   inspectOwnUserRow:
-    "SELECT id, username, email, password_hash, display_name, created_at FROM users WHERE id = @id",
+    "SELECT id, username, email, password_hash, display_name, token_version, created_at FROM users WHERE id = @id",
   countLikesOnPost: "SELECT COUNT(*) AS n FROM likes WHERE post_id = @post_id",
   countCommentsOnPost: "SELECT COUNT(*) AS n FROM comments WHERE post_id = @post_id",
   countRepostsOnPost: "SELECT COUNT(*) AS n FROM reposts WHERE post_id = @post_id",
@@ -564,11 +615,37 @@ export interface PublicUser {
 export interface UserPrivate extends PublicUser {
   email: string;
   updated_at: string;
+  token_version: number;
 }
 
 export interface LoginUser extends PublicUser {
   email: string;
   password_hash: string;
+  token_version: number;
+}
+
+export type AppearanceTheme = "light" | "dark" | "system";
+export type AppearanceTextSize = "s" | "default" | "l" | "xl";
+export type AppearanceDensity = "comfortable" | "compact";
+
+export interface UserSettings {
+  user_id: number;
+  theme: AppearanceTheme;
+  text_size: AppearanceTextSize;
+  reduced_motion: boolean;
+  high_contrast: boolean;
+  density: AppearanceDensity;
+  updated_at: string;
+}
+
+export interface EmailOutboxRow {
+  id: number;
+  kind: "password_reset" | "forgot_username";
+  to_email: string;
+  subject: string;
+  body: string;
+  meta_json: string | null;
+  created_at: string;
 }
 
 export interface PostView {
@@ -2346,9 +2423,271 @@ export function getUserByUsername(username: string): UserPrivate | null {
   return (getDb().prepare(SQL.userByUsername).get({ username: username.toLowerCase() }) as UserPrivate | undefined) ?? null;
 }
 
+export function getUserByEmail(email: string): UserPrivate | null {
+  return (
+    (getDb().prepare(SQL.userByEmail).get({ email: email.trim().toLowerCase() }) as UserPrivate | undefined) ?? null
+  );
+}
+
+export function getUserTokenVersion(id: number): number {
+  const row = getDb().prepare(SQL.userTokenVersion).get({ id }) as { token_version: number } | undefined;
+  return row?.token_version ?? -1;
+}
+
 /** For login only. Accepts a username or an email. Contains password_hash: never send to the client. */
 export function findUserForLogin(login: string): LoginUser | null {
   return (getDb().prepare(SQL.loginLookup).get({ login: login.trim().toLowerCase() }) as LoginUser | undefined) ?? null;
+}
+
+export function getPasswordHashForUser(id: number): string | null {
+  const row = getDb().prepare("SELECT password_hash FROM users WHERE id = @id").get({ id }) as
+    | { password_hash: string }
+    | undefined;
+  return row?.password_hash ?? null;
+}
+
+/**
+ * Change username (self). Caller must have verified the current password.
+ * Returns the updated public user + real SQL trace.
+ */
+export function changeUsername(
+  userId: number,
+  newUsername: string,
+): { user: PublicUser; trace: QueryTrace } {
+  const username = newUsername.trim().toLowerCase();
+  const params = { id: userId, username };
+  try {
+    const info = getDb().prepare(SQL.updateUsername).run(params);
+    if (info.changes !== 1) throw new DbError("NOT_FOUND", "User not found");
+  } catch (err) {
+    if (err instanceof DbError) throw err;
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.includes("UNIQUE constraint failed: users.username")) {
+      throw new DbError("CONFLICT", "Username is taken", "username");
+    }
+    if (msg.includes("CHECK constraint failed")) {
+      throw new DbError("VALIDATION_ERROR", "Invalid username", "username");
+    }
+    throw err;
+  }
+  const user = getUserById(userId)!;
+  return {
+    user: {
+      id: user.id,
+      username: user.username,
+      display_name: user.display_name,
+      bio: user.bio,
+      avatar_url: user.avatar_url,
+      created_at: user.created_at,
+    },
+    trace: {
+      label: "Change username",
+      sql: SQL.updateUsername,
+      params,
+      columns: ["id", "username", "changes"],
+      rows: [{ id: userId, username, changes: 1 }],
+      note: "Requires re-entering the current password. Uniqueness is enforced by UNIQUE(username).",
+    },
+  };
+}
+
+/**
+ * Set a new password hash and bump token_version (invalidates other sessions).
+ * Returns the new token_version.
+ */
+export function changePasswordHash(
+  userId: number,
+  passwordHash: string,
+): { token_version: number; trace: QueryTrace } {
+  const params = { id: userId, password_hash: passwordHash };
+  const info = getDb().prepare(SQL.updatePasswordAndBumpTv).run(params);
+  if (info.changes !== 1) throw new DbError("NOT_FOUND", "User not found");
+  const token_version = getUserTokenVersion(userId);
+  return {
+    token_version,
+    trace: {
+      label: "Change password + bump token_version",
+      sql: SQL.updatePasswordAndBumpTv,
+      params: { id: userId, password_hash: "(bcrypt hash)" },
+      columns: ["id", "token_version", "changes"],
+      rows: [{ id: userId, token_version, changes: 1 }],
+      note: "password_hash replaced with a fresh bcrypt hash; token_version++ so older JWT tv claims fail.",
+    },
+  };
+}
+
+export function createPasswordResetToken(
+  userId: number,
+  tokenHash: string,
+  expiresAtIso: string,
+): { id: number; trace: QueryTrace } {
+  const params = { user_id: userId, token_hash: tokenHash, expires_at: expiresAtIso };
+  const info = getDb().prepare(SQL.insertPasswordResetToken).run(params);
+  return {
+    id: Number(info.lastInsertRowid),
+    trace: {
+      label: "Insert password_reset_tokens row (hashed)",
+      sql: SQL.insertPasswordResetToken,
+      params: { user_id: userId, token_hash: tokenHash.slice(0, 8) + "…", expires_at: expiresAtIso },
+      columns: ["id", "user_id", "expires_at"],
+      rows: [{ id: Number(info.lastInsertRowid), user_id: userId, expires_at: expiresAtIso }],
+      note: "Only the SHA-256 of the raw token is stored. Raw token goes in the outbox email link.",
+    },
+  };
+}
+
+export function findValidPasswordReset(tokenHash: string): {
+  id: number;
+  user_id: number;
+  expires_at: string;
+  used_at: string | null;
+} | null {
+  const row = getDb().prepare(SQL.findPasswordResetToken).get({ token_hash: tokenHash }) as
+    | { id: number; user_id: number; expires_at: string; used_at: string | null }
+    | undefined;
+  if (!row) return null;
+  if (row.used_at) return null;
+  if (Date.parse(row.expires_at) <= Date.now()) return null;
+  return row;
+}
+
+export function consumePasswordReset(id: number): boolean {
+  const info = getDb().prepare(SQL.markPasswordResetUsed).run({ id });
+  return info.changes === 1;
+}
+
+export function enqueueEmail(input: {
+  kind: "password_reset" | "forgot_username";
+  to_email: string;
+  subject: string;
+  body: string;
+  meta?: Record<string, unknown>;
+}): { id: number; trace: QueryTrace } {
+  const meta_json = input.meta ? JSON.stringify(input.meta) : null;
+  const params = {
+    kind: input.kind,
+    to_email: input.to_email,
+    subject: input.subject,
+    body: input.body,
+    meta_json,
+  };
+  const info = getDb().prepare(SQL.insertEmailOutbox).run(params);
+  return {
+    id: Number(info.lastInsertRowid),
+    trace: {
+      label: "Enqueue fake email → email_outbox",
+      sql: SQL.insertEmailOutbox,
+      params: { ...params, body: "(body omitted in trace)" },
+      columns: ["id", "kind", "to_email"],
+      rows: [{ id: Number(info.lastInsertRowid), kind: input.kind, to_email: input.to_email }],
+      note: "No SMTP. Browse /dev/outbox in local/dev to read the message.",
+    },
+  };
+}
+
+export function listEmailOutbox(limit = 50): { rows: EmailOutboxRow[]; trace: QueryTrace } {
+  const lim = Math.min(Math.max(1, limit), 100);
+  const rows = getDb().prepare(SQL.listEmailOutbox).all({ limit: lim }) as EmailOutboxRow[];
+  return {
+    rows,
+    trace: {
+      label: "List email_outbox",
+      sql: SQL.listEmailOutbox,
+      params: { limit: lim },
+      columns: rows[0] ? Object.keys(rows[0]) : ["id", "kind", "to_email", "subject", "body", "meta_json", "created_at"],
+      rows: rows as unknown as Record<string, unknown>[],
+      note: "Dev-only fake mailbox. Production builds hide this unless DEBUG_ENDPOINTS=1.",
+    },
+  };
+}
+
+const DEFAULT_SETTINGS: Omit<UserSettings, "user_id" | "updated_at"> = {
+  theme: "system",
+  text_size: "default",
+  reduced_motion: false,
+  high_contrast: false,
+  density: "comfortable",
+};
+
+function mapSettingsRow(r: {
+  user_id: number;
+  theme: AppearanceTheme;
+  text_size: AppearanceTextSize;
+  reduced_motion: number;
+  high_contrast: number;
+  density: AppearanceDensity;
+  updated_at: string;
+}): UserSettings {
+  return {
+    user_id: r.user_id,
+    theme: r.theme,
+    text_size: r.text_size,
+    reduced_motion: r.reduced_motion === 1,
+    high_contrast: r.high_contrast === 1,
+    density: r.density,
+    updated_at: r.updated_at,
+  };
+}
+
+export function getSettingsForUser(userId: number): { settings: UserSettings; trace: QueryTrace } {
+  const row = getDb().prepare(SQL.getUserSettings).get({ user_id: userId }) as
+    | {
+        user_id: number;
+        theme: AppearanceTheme;
+        text_size: AppearanceTextSize;
+        reduced_motion: number;
+        high_contrast: number;
+        density: AppearanceDensity;
+        updated_at: string;
+      }
+    | undefined;
+  const settings = row
+    ? mapSettingsRow(row)
+    : { user_id: userId, ...DEFAULT_SETTINGS, updated_at: new Date(0).toISOString() };
+  return {
+    settings,
+    trace: {
+      label: "Load user_settings",
+      sql: SQL.getUserSettings,
+      params: { user_id: userId },
+      columns: ["user_id", "theme", "text_size", "reduced_motion", "high_contrast", "density", "updated_at"],
+      rows: [settings as unknown as Record<string, unknown>],
+      note: row ? undefined : "No row yet — returning defaults (theme=system).",
+    },
+  };
+}
+
+export function upsertSettingsForUser(
+  userId: number,
+  input: {
+    theme: AppearanceTheme;
+    text_size: AppearanceTextSize;
+    reduced_motion: boolean;
+    high_contrast: boolean;
+    density: AppearanceDensity;
+  },
+): { settings: UserSettings; trace: QueryTrace } {
+  const params = {
+    user_id: userId,
+    theme: input.theme,
+    text_size: input.text_size,
+    reduced_motion: input.reduced_motion ? 1 : 0,
+    high_contrast: input.high_contrast ? 1 : 0,
+    density: input.density,
+  };
+  getDb().prepare(SQL.upsertUserSettings).run(params);
+  const { settings } = getSettingsForUser(userId);
+  return {
+    settings,
+    trace: {
+      label: "Upsert user_settings",
+      sql: SQL.upsertUserSettings,
+      params,
+      columns: ["user_id", "theme", "text_size", "reduced_motion", "high_contrast", "density"],
+      rows: [params],
+      note: "Logged-in prefs persist in SQLite; cookie mm_prefs mirrors them for no-flash boot.",
+    },
+  };
 }
 
 export function createUser(input: {

@@ -145,6 +145,22 @@ export const LESSONS: Lesson[] = [
       "view_events",
     ],
   },
+  {
+    slug: "secure-reset",
+    title: "Secure password reset (hashed tokens)",
+    summary: "Reset links carry a random secret; the database stores only SHA-256(token). Tokens are single-use and expire in ~30 minutes.",
+    paragraphs: [
+      "Forgot-password never reveals whether an email or username exists — the API always returns the same message. When a match is found, the server generates a 32-byte URL-safe token, stores SHA-256(token) in password_reset_tokens, and writes a fake email to email_outbox (no SMTP). The link is /reset-password?token=…",
+      "Redeeming the token looks up by hash, checks used_at and expires_at, marks the row used, bcrypt-hashes the new password, and bumps users.token_version so other JWTs (claim tv) fail. Open /dev/outbox in local/dev to read the message. Strength checks apply on change/reset (signup still allows the demo password).",
+    ],
+    tryIt: [
+      { label: "Forgot password", href: "/forgot-password", note: "Then open /dev/outbox for the link." },
+      { label: "Dev outbox", href: "/dev/outbox" },
+      { label: "Account settings", href: "/settings/account", note: "Change password also bumps token_version." },
+      { label: "Schema: password_reset_tokens", href: "/schema#password_reset_tokens" },
+    ],
+    tables: ["password_reset_tokens", "email_outbox", "users"],
+  },
 ];
 
 export function getLesson(slug: string): Lesson | undefined {

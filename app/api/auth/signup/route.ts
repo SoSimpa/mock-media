@@ -66,7 +66,11 @@ export const POST = route(async (req: Request) => {
   }
   const fresh = (await import("@/lib/db")).getUserById(user.id)!;
 
-  const signed = await signJwt({ id: user.id, username: user.username });
+  const signed = await signJwt({
+    id: fresh.id,
+    username: fresh.username,
+    token_version: 0,
+  });
   const res = json(
     {
       user: toPublic(fresh),

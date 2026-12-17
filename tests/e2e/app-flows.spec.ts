@@ -318,7 +318,7 @@ test.describe('traces and auth UX', () => {
     }
     expect(key && key.length >= 32).toBeTruthy()
     const now = Math.floor(Date.now() / 1000)
-    const token = await new SignJWT({ username: 'anton_v' })
+    const token = await new SignJWT({ username: 'anton_v', tv: 0 })
       .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
       .setSubject('1')
       .setIssuer('mock-media')

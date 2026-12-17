@@ -1,5 +1,5 @@
 import { decodeJwtForDisplay, verifyJwt } from "@/lib/auth";
-import { getUserById } from "@/lib/db";
+import { getUserById, getUserTokenVersion } from "@/lib/db";
 import { json, readToken, route } from "@/app/api/_lib/http";
 
 
@@ -16,6 +16,7 @@ export const GET = route(async (req: Request) => {
   const verified = await verifyJwt(token);
   let state: "valid" | "expired" | "invalid" = verified.ok ? "valid" : verified.reason === "expired" ? "expired" : "invalid";
   if (verified.ok && !getUserById(verified.userId)) state = "invalid";
+  if (verified.ok && verified.payload.tv !== getUserTokenVersion(verified.userId)) state = "invalid";
   const exp = decoded.payload.exp;
   return json({
     token_state: state,

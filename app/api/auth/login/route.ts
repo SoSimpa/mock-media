@@ -36,7 +36,11 @@ export const POST = route(async (req: Request) => {
   const match = await verifyPassword(password, user?.password_hash ?? DUMMY_HASH);
   if (!user || !match) return apiError("INVALID_CREDENTIALS", "Invalid username or password");
 
-  const signed = await signJwt({ id: user.id, username: user.username });
+  const signed = await signJwt({
+    id: user.id,
+    username: user.username,
+    token_version: user.token_version,
+  });
   const details = describeHash(user.password_hash);
   const res = json({
     user: toPublic({ ...user, updated_at: user.created_at }),
