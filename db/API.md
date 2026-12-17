@@ -59,7 +59,7 @@ Validation (helpers in `lib/auth.ts`):
 - `email`: lowercased, then checked with `isValidEmail`: `^[a-z0-9_%+-]+(?:\.[a-z0-9_%+-]+)*@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,}$`, no `..`, 6–254 chars. Rejects spaces, `<>`, quotes, multiple `@`, missing dot/TLD (e.g. `g@x.<script>`, `h k@x.com`). The schema CHECK is a backstop.
 - `display_name`: 1–50 chars after trim.
 - `password`: **8–72 UTF-8 bytes** (not characters; an emoji is 4 bytes), checked with `validatePassword` / `passwordByteLength`. bcrypt silently truncates input past 72 bytes, so longer passwords are rejected with `400 VALIDATION_ERROR` (`field: "password"`) instead of being truncated. `hashPassword` throws `PasswordError` outside that range.
-- Optional `avatar_url` (if accepted at signup or profile edit): `isValidAvatarUrl` — only `http://` or `https://` URLs, or a site-relative path starting with a single `/`. `javascript:`, `data:`, and protocol-relative `//host` are rejected (`null`/empty allowed). The schema has the same allow-list as a CHECK.
+- Optional `avatar_url` (if accepted at signup or profile edit): `isValidAvatarUrl` — only `http://` or `https://` URLs, or a site-relative path starting with a single `/`. `javascript:`, `data:`, and protocol-relative `//host` are rejected (`null`/empty allowed). Backslashes, whitespace, and control characters are also rejected (BUG-008: browsers treat `\` as `/`, so `/\evil.com` would act like `//evil.com`). The schema has the same allow-list as a CHECK.
 
 Response `201` + `Set-Cookie`:
 ```json

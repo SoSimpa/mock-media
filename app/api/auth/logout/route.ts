@@ -1,8 +1,9 @@
-import { clearAuthCookie, json, route } from "@/app/api/_lib/http";
+import { checkOrigin, clearAuthCookie, json, route } from "@/app/api/_lib/http";
 
-export const runtime = "nodejs";
 
-export const POST = route(async () => {
+export const POST = route(async (req: Request) => {
+  const csrf = checkOrigin(req);
+  if (csrf) return csrf;
   const res = json({ ok: true });
   clearAuthCookie(res);
   return res;

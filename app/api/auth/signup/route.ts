@@ -20,7 +20,6 @@ import {
   toPublic,
 } from "@/app/api/_lib/http";
 
-export const runtime = "nodejs";
 
 export const POST = route(async (req: Request) => {
   const csrf = checkOrigin(req);

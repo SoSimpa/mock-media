@@ -1,7 +1,6 @@
 import { createPost } from "@/lib/db";
 import { apiError, checkOrigin, getViewer, json, readJson, route, unauthenticated } from "@/app/api/_lib/http";
 
-export const runtime = "nodejs";
 
 export const POST = route(async (req: Request) => {
   const csrf = checkOrigin(req);

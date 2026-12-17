@@ -477,12 +477,32 @@ function checkBody(body: unknown): string {
   return b;
 }
 
+/**
+ * Run a write and translate raw SQLite constraint errors into DbError, so routes
+ * return 404/400 instead of 500 (e.g. the referenced post/user was deleted
+ * between the existence check and the insert).
+ */
+function mapConstraintErrors<T>(fn: () => T, fkMessage: string): T {
+  try {
+    return fn();
+  } catch (err) {
+    const code = (err as { code?: string }).code ?? "";
+    if (code === "SQLITE_CONSTRAINT_FOREIGNKEY") throw new DbError("NOT_FOUND", fkMessage);
+    if (code.startsWith("SQLITE_CONSTRAINT_CHECK")) throw new DbError("VALIDATION_ERROR", "Invalid data");
+    if (code.startsWith("SQLITE_CONSTRAINT")) throw new DbError("CONFLICT", "Conflicting data");
+    throw err;
+  }
+}
+
 export function postExists(postId: number): boolean {
   return Boolean(getDb().prepare(SQL.postAuthor).get({ post_id: postId }));
 }
 
 export function createPost(authorId: number, body: string): PostView {
-  const info = getDb().prepare(SQL.insertPost).run({ author_id: authorId, body: checkBody(body) });
+  const info = mapConstraintErrors(
+    () => getDb().prepare(SQL.insertPost).run({ author_id: authorId, body: checkBody(body) }),
+    "Author not found",
+  );
   return getPost(Number(info.lastInsertRowid), authorId).post!;
 }
 
@@ -509,9 +529,13 @@ export function createComment(
       throw new DbError("VALIDATION_ERROR", "Parent comment must belong to the same post", "parent_comment_id");
     }
   }
-  const info = getDb()
-    .prepare(SQL.insertComment)
-    .run({ post_id: postId, author_id: authorId, parent_comment_id: parentCommentId, body: text });
+  const info = mapConstraintErrors(
+    () =>
+      getDb()
+        .prepare(SQL.insertComment)
+        .run({ post_id: postId, author_id: authorId, parent_comment_id: parentCommentId, body: text }),
+    "Post not found",
+  );
   return commentRows(SQL.commentById, { comment_id: Number(info.lastInsertRowid) }).comments[0];
 }
 
@@ -521,13 +545,13 @@ function likeCount(postId: number) {
 
 export function likePost(userId: number, postId: number) {
   if (!postExists(postId)) throw new DbError("NOT_FOUND", "Post not found");
-  getDb().prepare(SQL.likePost).run({ user_id: userId, post_id: postId });
+  mapConstraintErrors(() => getDb().prepare(SQL.likePost).run({ user_id: userId, post_id: postId }), "Post not found");
   return { post_id: postId, liked_by_me: true, like_count: likeCount(postId) };
 }
 
 export function unlikePost(userId: number, postId: number) {
   if (!postExists(postId)) throw new DbError("NOT_FOUND", "Post not found");
-  getDb().prepare(SQL.unlikePost).run({ user_id: userId, post_id: postId });
+  mapConstraintErrors(() => getDb().prepare(SQL.unlikePost).run({ user_id: userId, post_id: postId }), "Post not found");
   return { post_id: postId, liked_by_me: false, like_count: likeCount(postId) };
 }
 
@@ -544,13 +568,13 @@ function followTarget(followerId: number, username: string) {
 
 export function followUser(followerId: number, username: string) {
   const target = followTarget(followerId, username);
-  getDb().prepare(SQL.followUser).run({ follower_id: followerId, followee_id: target.id });
+  mapConstraintErrors(() => getDb().prepare(SQL.followUser).run({ follower_id: followerId, followee_id: target.id }), "User not found");
   return { username: target.username, is_following: true, follower_count: followerCount(target.id) };
 }
 
 export function unfollowUser(followerId: number, username: string) {
   const target = followTarget(followerId, username);
-  getDb().prepare(SQL.unfollowUser).run({ follower_id: followerId, followee_id: target.id });
+  mapConstraintErrors(() => getDb().prepare(SQL.unfollowUser).run({ follower_id: followerId, followee_id: target.id }), "User not found");
   return { username: target.username, is_following: false, follower_count: followerCount(target.id) };
 }
 

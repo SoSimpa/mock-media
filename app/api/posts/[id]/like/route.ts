@@ -1,7 +1,6 @@
 import { likePost, unlikePost } from "@/lib/db";
 import { checkOrigin, getViewer, json, notFound, parseId, route, unauthenticated } from "@/app/api/_lib/http";
 
-export const runtime = "nodejs";
 
 type Ctx = { params: Promise<{ id: string }> };
 

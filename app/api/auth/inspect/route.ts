@@ -2,7 +2,6 @@ import { decodeJwtForDisplay, verifyJwt } from "@/lib/auth";
 import { getUserById } from "@/lib/db";
 import { json, readToken, route } from "@/app/api/_lib/http";
 
-export const runtime = "nodejs";
 
 /** Educational: decoded parts of the caller's own httpOnly cookie. Never returns the raw token. */
 export const GET = route(async (req: Request) => {

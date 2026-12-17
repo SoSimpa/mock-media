@@ -12,7 +12,6 @@ import {
   toPublic,
 } from "@/app/api/_lib/http";
 
-export const runtime = "nodejs";
 
 // Compared against when the user does not exist, so unknown-user and wrong-password
 // responses take similar time (reduces user enumeration by timing).

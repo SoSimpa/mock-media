@@ -12,7 +12,6 @@ import {
   withTrace,
 } from "@/app/api/_lib/http";
 
-export const runtime = "nodejs";
 
 type Ctx = { params: Promise<{ id: string }> };
 
