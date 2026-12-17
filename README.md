@@ -10,7 +10,7 @@ Repo: https://github.com/SoSimpa/mock-media
 
 ## Requirements
 
-- **Node.js ≥ 20.9** (see `.nvmrc`). With [nvm](https://github.com/nvm-sh/nvm):
+- **Node.js ≥ 22** (see `.nvmrc`; required by `better-sqlite3@13`). With [nvm](https://github.com/nvm-sh/nvm):
 
   ```bash
   nvm install
