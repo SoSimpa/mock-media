@@ -67,6 +67,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: '/compose', label: 'Compose', icon: PenSquare },
     ...(authReady && user ? [{ href: '/bookmarks', label: 'Saved', icon: Bookmark }] : []),
     ...(authReady && user ? [{ href: '/analytics', label: 'Analytics', icon: BarChart3 }] : []),
+    ...(authReady && user ? [{ href: '/insights', label: 'Insights', icon: Database }] : []),
     { href: '/learn', label: 'Learn', icon: BookOpen },
     { href: '/schema', label: 'Schema', icon: Table2 },
     ...(authReady && user ? [{ href: '/profile/' + user.username, label: 'Profile', icon: UserIcon }] : []),

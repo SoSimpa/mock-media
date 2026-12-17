@@ -633,6 +633,57 @@ export const api = {
     return { lifetime: r.lifetime, days: r.days ?? [], trace: normalizeTrace(r.trace) }
   },
 
+  /** GET /api/insights — platform engagement metrics. */
+  async getInsights(opts: { lookback_days?: number; max_weeks?: number } = {}): Promise<{
+    dau_series: { day: string; dau: number }[]
+    stickiness: {
+      day: string
+      dau: number
+      wau: number
+      mau: number
+      stickiness_dau_mau: number | null
+    }[]
+    retention: {
+      cohort_week: string
+      week_offset: number
+      cohort_size: number
+      active_users: number
+      retention_rate: number
+    }[]
+    funnel: { step: string; users: number; conversion_from_prev: number | null }[]
+    trace: QueryTrace[]
+  }> {
+    const params = new URLSearchParams({ trace: '1' })
+    if (opts.lookback_days) params.set('lookback_days', String(opts.lookback_days))
+    if (opts.max_weeks) params.set('max_weeks', String(opts.max_weeks))
+    const r = await request<{
+      dau_series: { day: string; dau: number }[]
+      stickiness: {
+        day: string
+        dau: number
+        wau: number
+        mau: number
+        stickiness_dau_mau: number | null
+      }[]
+      retention: {
+        cohort_week: string
+        week_offset: number
+        cohort_size: number
+        active_users: number
+        retention_rate: number
+      }[]
+      funnel: { step: string; users: number; conversion_from_prev: number | null }[]
+      trace?: unknown
+    }>('/insights?' + params.toString())
+    return {
+      dau_series: r.dau_series ?? [],
+      stickiness: r.stickiness ?? [],
+      retention: r.retention ?? [],
+      funnel: r.funnel ?? [],
+      trace: normalizeTrace(r.trace),
+    }
+  },
+
   /** GET /api/analytics/dashboard — author top posts. */
   async getAuthorAnalyticsDashboard(limit = 10): Promise<{
     top_by_views: Array<{

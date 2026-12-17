@@ -413,13 +413,22 @@ Response `200`: `{ post_id, lifetime: PostStats, days: PostStatsDaily[], trace? 
 Author top posts by views and by avg dwell (from `post_stats_lifetime`).
 Response `200`: `{ top_by_views, top_by_avg_dwell, trace? }`.
 
+### GET /api/insights?lookback_days=28&max_weeks=8&trace=1  (auth)
+Platform engagement metrics from SQLite activity unions (posts/likes/comments/follows/logged-in views):
+- `dau_series`, `stickiness` (DAU/WAU/MAU + DAU/MAU),
+- `retention` (weekly signup cohorts × week_offset),
+- `funnel` (signup → first_post → first_like_received → first_follower).
+Response includes `trace` when `?trace=1` for Under the Hood. UI: `/insights`.
+
 ### Scripts
 | Command | Purpose |
 |---|---|
 | `npm run seed:views -- --count=100000` | Synthetic realistic `view_events` |
+| `npm run seed:engagement -- --weeks=8` | Multi-week likes/views + staggered signups |
 | `npm run etl:views` | Incremental watermark ETL (idempotent) |
 | `npm run etl:views -- --rebuild` | Full recompute (`--backfill` alias) |
 | `npm run dq:views` | DQ checks — exits non-zero on failure |
+| `npm run warehouse:build` | SQLite → DuckDB/Parquet star schema |
 
 ## Skips (this surface)
 
