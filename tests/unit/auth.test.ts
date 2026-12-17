@@ -19,7 +19,7 @@ const now = () => Math.floor(Date.now() / 1000)
 
 type Claims = Record<string, unknown>
 function baseClaims(): Claims {
-  return { username: 'anton_v', sub: '1', iss: 'mock-media', iat: now(), exp: now() + 3600 }
+  return { username: 'anton_v', tv: 0, sub: '1', iss: 'mock-media', iat: now(), exp: now() + 3600 }
 }
 
 async function sign(claims: Claims, opts: { alg?: string; key?: Uint8Array } = {}) {
@@ -33,11 +33,12 @@ describe('JWT issuer (project renamed to Mock Media)', () => {
     expect(auth.JWT_ISSUER).toBe('mock-media')
   })
 
-  it('signs tokens whose payload carries iss "mock-media"', async () => {
-    const s = await auth.signJwt({ id: 7, username: 'anton_v' })
+  it('signs tokens whose payload carries iss "mock-media" and tv', async () => {
+    const s = await auth.signJwt({ id: 7, username: 'anton_v', token_version: 3 })
     expect(s.payload.iss).toBe('mock-media')
     expect(s.header.alg).toBe('HS256')
     expect(s.payload.sub).toBe('7')
+    expect(s.payload.tv).toBe(3)
     expect(s.payload.exp - s.payload.iat).toBe(auth.JWT_TTL_SECONDS)
   })
 
@@ -88,6 +89,19 @@ describe('JWT verification (BUG-001 regression)', () => {
     const c = baseClaims()
     delete c.username
     expect(await auth.verifyJwt(await sign(c))).toEqual({ ok: false, reason: 'invalid' })
+  })
+
+  it('rejects a token without tv (token_version)', async () => {
+    const c = baseClaims()
+    delete c.tv
+    expect(await auth.verifyJwt(await sign(c))).toEqual({ ok: false, reason: 'invalid' })
+  })
+
+  it('rejects a negative tv', async () => {
+    expect(await auth.verifyJwt(await sign({ ...baseClaims(), tv: -1 }))).toEqual({
+      ok: false,
+      reason: 'invalid',
+    })
   })
 
   it('rejects non-numeric, zero and negative sub', async () => {
@@ -298,6 +312,49 @@ describe('debug endpoint gate (BUG-006 regression)', () => {
       expect(auth.debugEndpointsEnabled()).toBe(true)
       env.NODE_ENV = 'production'
       expect(auth.debugEndpointsEnabled()).toBe(false)
+    } finally {
+      if (savedDebug === undefined) delete process.env.DEBUG_ENDPOINTS
+      else process.env.DEBUG_ENDPOINTS = savedDebug
+      if (savedNode === undefined) delete env.NODE_ENV
+      else env.NODE_ENV = savedNode
+    }
+  })
+})
+
+describe('password strength + reset helpers', () => {
+  it('scores weak demo password below strong threshold', () => {
+    const s = auth.scorePassword('password123')
+    expect(s.ok).toBe(false)
+    expect(s.score).toBeLessThan(3)
+  })
+
+  it('accepts a strong password for change/reset', () => {
+    expect(auth.validateStrongPassword('Password123!')).toBeNull()
+    expect(auth.scorePassword('Password123!').ok).toBe(true)
+  })
+
+  it('hashes reset tokens with SHA-256 hex', () => {
+    const raw = auth.generateResetToken()
+    expect(raw.length).toBeGreaterThan(20)
+    const h = auth.hashResetToken(raw)
+    expect(h).toMatch(/^[a-f0-9]{64}$/)
+    expect(auth.hashResetToken(raw)).toBe(h)
+    expect(auth.hashResetToken(raw + 'x')).not.toBe(h)
+  })
+
+  it('devOutboxEnabled is true in non-production or with DEBUG_ENDPOINTS', () => {
+    const savedDebug = process.env.DEBUG_ENDPOINTS
+    const env = process.env as Record<string, string | undefined>
+    const savedNode = env.NODE_ENV
+    try {
+      env.NODE_ENV = 'development'
+      delete process.env.DEBUG_ENDPOINTS
+      expect(auth.devOutboxEnabled()).toBe(true)
+      env.NODE_ENV = 'production'
+      delete process.env.DEBUG_ENDPOINTS
+      expect(auth.devOutboxEnabled()).toBe(false)
+      process.env.DEBUG_ENDPOINTS = '1'
+      expect(auth.devOutboxEnabled()).toBe(true)
     } finally {
       if (savedDebug === undefined) delete process.env.DEBUG_ENDPOINTS
       else process.env.DEBUG_ENDPOINTS = savedDebug

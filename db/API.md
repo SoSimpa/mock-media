@@ -42,19 +42,20 @@ Header: `{ "alg": "HS256", "typ": "JWT" }`
 
 Payload:
 ```json
-{ "sub": "1", "username": "anton_v", "iss": "mock-media", "iat": 1797454800, "exp": 1797458400 }
+{ "sub": "1", "username": "anton_v", "tv": 0, "iss": "mock-media", "iat": 1797454800, "exp": 1797458400 }
 ```
 - `sub`: user id as a string (JWT spec says `sub` is a string).
 - `username`: convenience claim for display; the server always re-loads the user by `sub`.
+- `tv`: `users.token_version` at issue time. Password change/reset bumps the column; cookies with a stale `tv` are treated as logged out / session expired.
 - `iss`: `"mock-media"`; verification checks it.
 - `iat` / `exp`: seconds since epoch. Lifetime: 1 hour (`exp = iat + 3600`).
-- Verification requires the `exp`, `iat` and `sub` claims (`requiredClaims`) and accepts only `alg: HS256`; a correctly signed token without `exp` is rejected as invalid.
+- Verification requires the `exp`, `iat` and `sub` claims (`requiredClaims`) plus integer `tv >= 0`, and accepts only `alg: HS256`; a correctly signed token without `exp` is rejected as invalid.
 - No email, password, hash, or other sensitive data. JWTs are signed, **not encrypted**: anyone holding the token can base64url-decode the payload.
 - Secret: `JWT_SECRET` in `.env.local` (never committed).
 
 Cookie set on signup/login:
 `ms_token=<jwt>; HttpOnly; SameSite=Lax; Path=/; Max-Age=3600` (`Secure` added in production).
-Logout clears it with `Max-Age=0`. There is no server-side session/refresh table (not in PLAN.md v1); logout removes the cookie, and a copied token stays valid until `exp`.
+Logout clears it with `Max-Age=0`. Password change/reset bumps `token_version` so other sessions fail; a copied token stays valid until `exp` or until `tv` no longer matches.
 
 ### POST /api/auth/signup
 Request:
@@ -439,3 +440,26 @@ Response includes `trace` when `?trace=1` for Under the Hood. UI: `/insights`.
 - **Link previews** for URLs in post/comment bodies are skipped: they would require fetching arbitrary remote URLs server-side.
 - **Realtime DMs / live notifications** — refresh/navigation only (local beta). A future live-service overhaul would add push/websockets.
 - **Who-viewed lists** — intentionally omitted for privacy; authors get aggregates only.
+
+## Settings + account recovery
+
+### POST /api/settings/account/username (auth)
+`{ "username", "password" }` — re-enter current password; uniqueness; re-issues JWT with new username.
+
+### POST /api/settings/account/password (auth)
+`{ "current_password", "new_password" }` — strength score ≥ strong; bcrypt; bumps `token_version`; re-issues JWT.
+
+### POST /api/auth/forgot-password
+`{ "email"? , "username"? }` — always the same success message (no enumeration). Rate-limited. Queues `email_outbox` + hashed `password_reset_tokens` (~30 min, single use).
+
+### POST /api/auth/forgot-username
+`{ "email" }` — same generic message; outbox body includes username when found.
+
+### POST /api/auth/reset-password
+`{ "token", "new_password" }` — redeem hashed token; strength; bcrypt; bump `token_version`.
+
+### GET /api/dev/outbox?trace=1
+Fake mailbox. Enabled when `NODE_ENV !== "production"` or `DEBUG_ENDPOINTS=1`.
+
+### GET/PUT /api/settings/appearance
+Prefs: `theme` (light|dark|system), `text_size` (s|default|l|xl), `reduced_motion`, `high_contrast`, `density` (comfortable|compact). Logged-in → `user_settings` + `mm_prefs` cookie; logged-out → cookie only.

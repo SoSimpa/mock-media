@@ -121,6 +121,86 @@ export const api = {
     return request<{ ok: boolean }>('/auth/logout', { method: 'POST' })
   },
 
+  changeUsername(input: { username: string; password: string }) {
+    return request<{ user: PublicUser; trace?: QueryTrace[]; under_the_hood?: unknown }>(
+      '/settings/account/username',
+      { method: 'POST', body: JSON.stringify(input) },
+    )
+  },
+
+  changePassword(input: { current_password: string; new_password: string }) {
+    return request<{ ok: boolean; token_version: number; trace?: QueryTrace[]; under_the_hood?: unknown }>(
+      '/settings/account/password',
+      { method: 'POST', body: JSON.stringify(input) },
+    )
+  },
+
+  forgotPassword(input: { email?: string; username?: string }) {
+    return request<{ ok: boolean; message: string; trace?: QueryTrace[] }>('/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    })
+  },
+
+  forgotUsername(input: { email: string }) {
+    return request<{ ok: boolean; message: string; trace?: QueryTrace[] }>('/auth/forgot-username', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    })
+  },
+
+  resetPassword(input: { token: string; new_password: string }) {
+    return request<{
+      ok: boolean
+      user: PublicUser
+      trace?: QueryTrace[]
+      under_the_hood?: unknown
+    }>('/auth/reset-password', { method: 'POST', body: JSON.stringify(input) })
+  },
+
+  async getAppearance() {
+    return request<{
+      prefs: {
+        theme: string
+        text_size: string
+        reduced_motion: boolean
+        high_contrast: boolean
+        density: string
+      }
+      source: string
+      trace?: QueryTrace[]
+    }>('/settings/appearance')
+  },
+
+  putAppearance(prefs: {
+    theme: string
+    text_size: string
+    reduced_motion: boolean
+    high_contrast: boolean
+    density: string
+  }) {
+    return request<{ prefs: typeof prefs; source: string; trace?: QueryTrace[] }>('/settings/appearance', {
+      method: 'PUT',
+      body: JSON.stringify(prefs),
+    })
+  },
+
+  async devOutbox(limit = 50) {
+    const r = await request<{
+      messages: Array<{
+        id: number
+        kind: string
+        to_email: string
+        subject: string
+        body: string
+        meta_json: string | null
+        created_at: string
+      }>
+      trace?: unknown
+    }>('/dev/outbox?limit=' + limit + '&trace=1')
+    return { messages: r.messages ?? [], trace: normalizeTrace(r.trace) }
+  },
+
   async me(): Promise<PublicUser | null> {
     try {
       const r = await request<{ user: PublicUser | null }>('/auth/me')

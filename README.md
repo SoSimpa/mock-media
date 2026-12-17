@@ -120,18 +120,20 @@ npm run test:e2e         # Playwright against next start
 Open the **Under the Hood** panel on auth and feed screens (header button, or press **U**):
 
 1. **Sign-up** — plaintext password never stored; panel shows bcrypt cost, salt, and the hash written to `users.password_hash`.
-2. **Login** — decoded JWT header + payload (`sub`, `username`, `iss`, `iat`, `exp`); cookie is httpOnly (`ms_token`).
+2. **Login** — decoded JWT header + payload (`sub`, `username`, `tv`, `iss`, `iat`, `exp`); cookie is httpOnly (`ms_token`).
 3. **Feed / profile** — SQL text and bound parameters that produced the view (`?trace=1` on APIs).
 4. **Debug users table** — with `DEBUG_ENDPOINTS=1` under `next dev`, inspect hashes/emails (demo only; gated off in production builds).
+5. **Settings** — `/settings/account` (username/password + `token_version` session invalidation) and `/settings/appearance` (theme/system, text size, reduced motion, high contrast, density via `user_settings` + `mm_prefs` cookie).
+6. **Account recovery** — forgot password/username on login; fake mail at `/dev/outbox` (non-production or `DEBUG_ENDPOINTS=1`); hashed single-use reset tokens (~30 min).
 
 Guided tours and catalog:
 
-- **`/learn`** — short lessons on hashing, JWTs, joins/feeds, indexes/keyset paging, cascades, and view analytics (raw vs rollups / watermarks).
+- **`/learn`** — short lessons on hashing, JWTs, joins/feeds, indexes/keyset paging, cascades, view analytics, OLTP/OLAP, and secure password reset.
 - **`/schema`** — live schema explorer (tables/columns/indexes/FKs from `sqlite_master` + PRAGMA) with a relationship diagram.
 - **`/analytics`** — author post stats (top by views / avg dwell) from ETL rollups.
 - **`/insights`** — platform DAU/WAU/MAU, retention heatmap, activation funnel (SQL in Under the Hood).
 
-Chrome polish: dark mode (**D**), keyboard shortcuts (**?**), visible `:focus-visible` rings, `app/not-found.tsx` / `error.tsx` / `loading.tsx`, and a Mock Media favicon (`app/icon.tsx`).
+Chrome polish: appearance theme (**D** toggles light/dark), keyboard shortcuts (**?**), visible `:focus-visible` rings, `app/not-found.tsx` / `error.tsx` / `loading.tsx`, and a Mock Media favicon (`app/icon.tsx`).
 
 Schema highlights for Milestone 2: notifications, FTS5 search, `edited_at`, local media uploads, quotes/reposts/bookmarks, hashtags/mentions, **DMs** (`/messages`, refresh-based), and **moderation** (block / mute / report post). A future live-service overhaul would add realtime push; this local beta polls on refresh/navigation.
 

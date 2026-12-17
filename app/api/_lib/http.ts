@@ -9,7 +9,7 @@ import {
   decodeJwtForDisplay,
   verifyJwt,
 } from "@/lib/auth";
-import { getUserById, DbError, type PublicUser, type QueryTrace } from "@/lib/db";
+import { getUserById, getUserTokenVersion, DbError, type PublicUser, type QueryTrace } from "@/lib/db";
 import { UploadError } from "@/lib/uploads";
 
 
@@ -156,6 +156,8 @@ export async function getViewer(req: Request): Promise<Viewer | null> {
   if (!result.ok) return null;
   const user = getUserById(result.userId);
   if (!user) return null;
+  // Password change/reset bumps token_version; stale tv ⇒ treat as logged out.
+  if (result.payload.tv !== getUserTokenVersion(result.userId)) return null;
   return { id: user.id, user: toPublic(user) };
 }
 
@@ -173,6 +175,9 @@ export async function requireAuth(
   }
   const user = getUserById(result.userId);
   if (!user) return { error: unauthenticated() };
+  if (result.payload.tv !== getUserTokenVersion(result.userId)) {
+    return { error: sessionExpired() };
+  }
   return { viewer: { id: user.id, user: toPublic(user) } };
 }
 

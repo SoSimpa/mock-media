@@ -18,10 +18,13 @@
  * JWT
  * - Signed with HS256 using JWT_SECRET (.env.local). Stored by the API routes in
  *   an httpOnly cookie so browser JS cannot read it.
- * - Minimal payload: sub (user id as string), username, iss, iat, exp. No
- *   email, password, or hash. JWTs are signed, NOT encrypted.
+ * - Minimal payload: sub (user id as string), username, tv (token_version),
+ *   iss, iat, exp. No email, password, or hash. JWTs are signed, NOT encrypted.
+ * - token_version (tv) is stored on users and bumped on password change/reset
+ *   so other sessions with an older tv fail verification.
  */
 import bcrypt from "bcryptjs";
+import { createHash, randomBytes } from "node:crypto";
 import { SignJWT, jwtVerify, decodeJwt, decodeProtectedHeader, errors as joseErrors } from "jose";
 
 export const BCRYPT_COST = 10;
@@ -29,6 +32,10 @@ export const JWT_ALG = "HS256" as const;
 export const JWT_ISSUER = "mock-media";
 export const JWT_TTL_SECONDS = 60 * 60; // 1 hour
 export const AUTH_COOKIE = "ms_token";
+/** Appearance prefs cookie (readable by JS + inline boot script; not a secret). */
+export const APPEARANCE_COOKIE = "mm_prefs";
+/** Password reset tokens expire after 30 minutes. */
+export const RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
 
 /** Cookie options for API routes: httpOnly so document.cookie / JS cannot read it. */
 export const AUTH_COOKIE_OPTIONS = {
@@ -89,6 +96,75 @@ export function validatePassword(plain: unknown): string | null {
   if (n < PASSWORD_MIN_BYTES) return "Password must be at least 8 bytes";
   if (n > PASSWORD_MAX_BYTES) return "Password must be at most 72 bytes";
   return null;
+}
+
+export type PasswordStrength = {
+  score: 0 | 1 | 2 | 3 | 4;
+  label: "too weak" | "weak" | "fair" | "strong" | "very strong";
+  ok: boolean;
+  checks: {
+    length: boolean;
+    lower: boolean;
+    upper: boolean;
+    digit: boolean;
+    special: boolean;
+  };
+};
+
+/**
+ * Score a password for change/reset flows. Signup still accepts 8–72 bytes
+ * (demo accounts use password123); change/reset require score >= 3 ("strong").
+ */
+export function scorePassword(plain: string): PasswordStrength {
+  const checks = {
+    length: passwordByteLength(plain) >= PASSWORD_MIN_BYTES,
+    lower: /[a-z]/.test(plain),
+    upper: /[A-Z]/.test(plain),
+    digit: /[0-9]/.test(plain),
+    special: /[^A-Za-z0-9]/.test(plain),
+  };
+  const classes = [checks.lower, checks.upper, checks.digit, checks.special].filter(Boolean).length;
+  let score: 0 | 1 | 2 | 3 | 4 = 0;
+  if (checks.length) {
+    if (classes <= 1) score = 1;
+    else if (classes === 2) score = 2;
+    else if (classes === 3) score = 3;
+    else score = 4;
+    if (passwordByteLength(plain) >= 14 && score < 4) score = (score + 1) as 2 | 3 | 4;
+  }
+  const labels = ["too weak", "weak", "fair", "strong", "very strong"] as const;
+  return { score, label: labels[score], ok: score >= 3 && checks.length, checks };
+}
+
+/** Change/reset: 8–72 bytes AND strength score >= 3. */
+export function validateStrongPassword(plain: unknown): string | null {
+  const basic = validatePassword(plain);
+  if (basic) return basic;
+  const s = scorePassword(plain as string);
+  if (!s.ok) {
+    return "Password needs upper, lower, and a digit or symbol (score ≥ strong)";
+  }
+  return null;
+}
+
+/** SHA-256 hex of a reset token (store only the hash). */
+export function hashResetToken(token: string): string {
+  return createHash("sha256").update(token, "utf8").digest("hex");
+}
+
+/** Cryptographically random URL-safe reset token (raw secret for the email link). */
+export function generateResetToken(): string {
+  return randomBytes(32).toString("base64url");
+}
+
+/**
+ * /dev/outbox and related APIs: non-production always, or DEBUG_ENDPOINTS=1
+ * (so local e2e against `next start` can opt in). Never implied in real prod
+ * without the debug flag.
+ */
+export function devOutboxEnabled(): boolean {
+  if (process.env.NODE_ENV !== "production") return true;
+  return process.env.DEBUG_ENDPOINTS === "1";
 }
 
 /**
@@ -167,6 +243,8 @@ export function debugEndpointsEnabled(): boolean {
 export interface JwtPayload {
   sub: string; // user id, as a string
   username: string;
+  /** token_version from users.token_version at issue time. */
+  tv: number;
   iss: string;
   iat: number;
   exp: number;
@@ -188,11 +266,14 @@ function secretKey(): Uint8Array {
 
 /** Sign a session JWT for a user. Returns the token plus decoded header/payload for display. */
 export async function signJwt(
-  user: { id: number; username: string },
+  user: { id: number; username: string; token_version?: number },
   ttlSeconds: number = JWT_TTL_SECONDS,
 ): Promise<SignedJwt> {
   const iat = Math.floor(Date.now() / 1000);
-  const token = await new SignJWT({ username: user.username })
+  const tv = Number.isInteger(user.token_version) && (user.token_version as number) >= 0
+    ? (user.token_version as number)
+    : 0;
+  const token = await new SignJWT({ username: user.username, tv })
     .setProtectedHeader({ alg: JWT_ALG, typ: "JWT" })
     .setSubject(String(user.id))
     .setIssuer(JWT_ISSUER)
@@ -225,12 +306,16 @@ export async function verifyJwt(token: string | undefined | null): Promise<Verif
       requiredClaims: ["exp", "iat", "sub"],
     });
     const userId = Number(payload.sub);
+    const tv = payload.tv;
     if (
       !Number.isInteger(userId) ||
       userId <= 0 ||
       typeof payload.username !== "string" ||
       typeof payload.exp !== "number" ||
-      typeof payload.iat !== "number"
+      typeof payload.iat !== "number" ||
+      typeof tv !== "number" ||
+      !Number.isInteger(tv) ||
+      tv < 0
     ) {
       return { ok: false, reason: "invalid" };
     }

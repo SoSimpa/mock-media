@@ -32,6 +32,51 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  font-size: var(--mm-font-size, 16px);
+}
+
+html[data-text-size="s"] { --mm-font-size: 14px; }
+html[data-text-size="default"] { --mm-font-size: 16px; }
+html[data-text-size="l"] { --mm-font-size: 18px; }
+html[data-text-size="xl"] { --mm-font-size: 20px; }
+
+html[data-density="compact"] {
+  --mm-space: 0.75;
+}
+html[data-density="comfortable"] {
+  --mm-space: 1;
+}
+
+html.reduced-motion *,
+html.reduced-motion *::before,
+html.reduced-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+html.high-contrast {
+  --background: #ffffff;
+  --foreground: #000000;
+  --brand: #003d2e;
+  --surface: #ffffff;
+  --border: #000000;
+  --muted: #222222;
+}
+html.high-contrast.dark {
+  --background: #000000;
+  --foreground: #ffffff;
+  --brand: #5eead4;
+  --surface: #000000;
+  --border: #ffffff;
+  --muted: #dddddd;
+}
+html.high-contrast body {
+  font-weight: 500;
+}
+html.high-contrast a {
+  text-decoration: underline;
 }
 
 code {

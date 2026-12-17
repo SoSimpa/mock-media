@@ -93,6 +93,14 @@ export default function LoginPage() {
             {busy ? 'Checking…' : 'Log in'}
           </button>
         </form>
+        <p className="mt-3 flex flex-wrap justify-center gap-x-3 gap-y-1 text-center text-sm text-slate-500">
+          <Link href="/forgot-password" className="font-medium text-[#18453B] hover:underline" data-testid="forgot-password-link">
+            Forgot password?
+          </Link>
+          <Link href="/forgot-username" className="font-medium text-[#18453B] hover:underline" data-testid="forgot-username-link">
+            Forgot username?
+          </Link>
+        </p>
         <div className="mt-4 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
           Demo accounts: <code>anton_v</code>, <code>maya_chen</code>, <code>leo_park</code> … all with password <code>{DEMO_PASSWORD}</code>.
         </div>

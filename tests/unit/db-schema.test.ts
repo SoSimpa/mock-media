@@ -52,6 +52,7 @@ describe('lib/db.ts connection (PRAGMA foreign_keys)', () => {
       'bookmarks',
       'comments',
       'conversations',
+      'email_outbox',
       'etl_watermarks',
       'follows',
       'hashtags',
@@ -61,6 +62,7 @@ describe('lib/db.ts connection (PRAGMA foreign_keys)', () => {
       'messages',
       'mutes',
       'notifications',
+      'password_reset_tokens',
       'post_hashtags',
       'post_stats_daily',
       'post_stats_lifetime',
@@ -71,6 +73,7 @@ describe('lib/db.ts connection (PRAGMA foreign_keys)', () => {
       'reposts',
       'schema_migrations',
       'user_interest',
+      'user_settings',
       'users',
       'view_events',
     ])

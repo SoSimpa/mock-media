@@ -57,6 +57,9 @@ export default defineConfig({
       // Full E2E suite exceeds the demo login/signup windows; rate limits are covered in unit tests
       // and a dedicated e2e that uses a unique X-Forwarded-For (skipped when this flag is set).
       RATE_LIMIT_DISABLED: '1',
+      // Allow /dev/outbox + debug gates against `next start` (NODE_ENV=production).
+      DEBUG_ENDPOINTS: '1',
+      JWT_SECRET: process.env.JWT_SECRET ?? 'e2e-jwt-secret-mock-media-32chars-min!!',
     },
   },
 })

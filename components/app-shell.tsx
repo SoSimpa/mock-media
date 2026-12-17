@@ -17,6 +17,7 @@ import {
   Moon,
   PenSquare,
   Search,
+  Settings,
   Sun,
   Table2,
   UserPlus,
@@ -71,6 +72,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: '/learn', label: 'Learn', icon: BookOpen },
     { href: '/schema', label: 'Schema', icon: Table2 },
     ...(authReady && user ? [{ href: '/profile/' + user.username, label: 'Profile', icon: UserIcon }] : []),
+    { href: '/settings/appearance', label: 'Settings', icon: Settings },
   ]
   const active = (href: string) => pathname === href || (href !== '/feed' && pathname.startsWith(href))
 
