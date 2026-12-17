@@ -78,7 +78,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const msg =
       err?.message ??
       (res.status === 404 && body == null ? 'API route ' + path.split('?')[0] + ' is not available (404).' : 'Request failed (' + res.status + ').')
-    throw new ApiError(msg, res.status)
+    throw new ApiError(msg, res.status, err?.code)
   }
   return body as T
 }
@@ -176,32 +176,50 @@ export const api = {
   },
 
   /** POST /api/posts/:id/comments. parent_comment_id null = top-level comment; otherwise a reply on the same post. */
-  async addComment(postId: number, body: string, parentCommentId: number | null = null): Promise<CommentView> {
-    const r = await request<{ comment: CommentView }>('/posts/' + postId + '/comments', {
+  async addComment(
+    postId: number,
+    body: string,
+    parentCommentId: number | null = null,
+  ): Promise<{ comment: CommentView; trace: QueryTrace[] }> {
+    const r = await request<{ comment: CommentView; trace?: unknown }>('/posts/' + postId + '/comments', {
       method: 'POST',
       body: JSON.stringify({ body, parent_comment_id: parentCommentId }),
     })
-    return r.comment
+    return { comment: r.comment, trace: normalizeTrace(r.trace) }
   },
 
-  /** DELETE /api/posts/:id (author only). Response { ok: true }; no trace is returned by the API. */
-  deletePost(postId: number) {
-    return request<{ ok: boolean }>('/posts/' + postId, { method: 'DELETE' })
+  /** DELETE /api/posts/:id (author only). Includes real CASCADE traces from the server. */
+  async deletePost(postId: number) {
+    const r = await request<{ ok: boolean; trace?: unknown }>('/posts/' + postId, { method: 'DELETE' })
+    return { ok: r.ok, trace: normalizeTrace(r.trace) }
   },
 
-  setLike(postId: number, liked: boolean) {
-    return request<{ post_id: number; liked_by_me: boolean; like_count: number }>('/posts/' + postId + '/like', {
-      method: liked ? 'PUT' : 'DELETE',
-    })
+  async setLike(postId: number, liked: boolean) {
+    const r = await request<{ post_id: number; liked_by_me: boolean; like_count: number; trace?: unknown }>(
+      '/posts/' + postId + '/like',
+      { method: liked ? 'PUT' : 'DELETE' },
+    )
+    return { post_id: r.post_id, liked_by_me: r.liked_by_me, like_count: r.like_count, trace: normalizeTrace(r.trace) }
   },
 
-  setFollow(username: string, following: boolean) {
-    return request<{ username: string; is_following: boolean; follower_count: number }>('/users/' + enc(username) + '/follow', {
-      method: following ? 'PUT' : 'DELETE',
-    })
+  async setFollow(username: string, following: boolean) {
+    const r = await request<{ username: string; is_following: boolean; follower_count: number; trace?: unknown }>(
+      '/users/' + enc(username) + '/follow',
+      { method: following ? 'PUT' : 'DELETE' },
+    )
+    return {
+      username: r.username,
+      is_following: r.is_following,
+      follower_count: r.follower_count,
+      trace: normalizeTrace(r.trace),
+    }
   },
 
-  /** GET /api/debug/users-table (dev-only, DEBUG_ENDPOINTS=1). Returns null when gated off / missing. */
+  /**
+   * GET /api/debug/users-table.
+   * Production: 404. Local: own row when logged in, full table with DEBUG_ENDPOINTS=1,
+   * or a gated note when neither applies.
+   */
   async inspectUsersTable(): Promise<QueryTrace | null> {
     try {
       const r = await request<unknown>('/debug/users-table')

@@ -8,6 +8,7 @@ import {
   validatePassword,
 } from "@/lib/auth";
 import { createUser, getDb, SQL } from "@/lib/db";
+import { checkRateLimit, clientKey, SIGNUP_RATE } from "@/lib/rate-limit";
 import {
   apiError,
   checkOrigin,
@@ -24,6 +25,13 @@ import {
 export const POST = route(async (req: Request) => {
   const csrf = checkOrigin(req);
   if (csrf) return csrf;
+  const limited = checkRateLimit(clientKey(req, "signup"), SIGNUP_RATE.limit, SIGNUP_RATE.windowMs);
+  if (!limited.allowed) {
+    return apiError(
+      "RATE_LIMITED",
+      "Too many signup attempts. Try again in " + limited.retryAfterSec + " seconds.",
+    );
+  }
   const body = await readJson(req);
 
   const username = requireString(body, "username").trim().toLowerCase();

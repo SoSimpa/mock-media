@@ -1,5 +1,6 @@
 import { describeHash, signJwt, verifyPassword } from "@/lib/auth";
 import { findUserForLogin, SQL } from "@/lib/db";
+import { checkRateLimit, clientKey, LOGIN_RATE } from "@/lib/rate-limit";
 import {
   apiError,
   checkOrigin,
@@ -20,6 +21,13 @@ const DUMMY_HASH = "$2b$10$med6V2QdzUWve9WKX45wpui3WLDzJu5ZQ81HqWq/E1RtiN02HRHa2
 export const POST = route(async (req: Request) => {
   const csrf = checkOrigin(req);
   if (csrf) return csrf;
+  const limited = checkRateLimit(clientKey(req, "login"), LOGIN_RATE.limit, LOGIN_RATE.windowMs);
+  if (!limited.allowed) {
+    return apiError(
+      "RATE_LIMITED",
+      "Too many login attempts. Try again in " + limited.retryAfterSec + " seconds.",
+    );
+  }
   const body = await readJson(req);
   const login = requireString(body, "username").trim();
   const password = requireString(body, "password");
