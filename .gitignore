@@ -59,3 +59,9 @@ next-env.d.ts
 # local media uploads (paths stored in posts.media_path)
 /uploads/*
 !/uploads/.gitkeep
+# Analytics warehouse build outputs (never commit)
+/warehouse/out/
+/warehouse/*.duckdb
+/warehouse/*.duckdb.wal
+/warehouse/**/*.parquet
+/warehouse/_meta.json

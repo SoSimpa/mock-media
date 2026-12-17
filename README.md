@@ -87,7 +87,11 @@ npm run seed:views -- --count=10000   # synthetic view_events (optional)
 npm run etl:views                     # incremental view rollups
 npm run etl:views -- --rebuild        # full recompute
 npm run dq:views                      # data-quality checks (fail loudly)
+npm run warehouse:build               # SQLite → DuckDB + Parquet star schema
+npm run warehouse:build -- --full-rebuild
 ```
+
+Warehouse outputs under `warehouse/out/` and `warehouse/*.duckdb` are **gitignored**. See `docs/warehouse.md`.
 
 Keyset paging convention for feeds and later list endpoints: order by `(created_at DESC, id DESC)`, page with `(created_at, id) < (?, ?)`.
 

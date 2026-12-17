@@ -101,6 +101,21 @@ export const LESSONS: Lesson[] = [
     ],
     tables: ["view_events", "post_stats_daily", "post_stats_lifetime", "etl_watermarks"],
   },
+  {
+    slug: "oltp-olap-star",
+    title: "OLTP vs OLAP and the star schema",
+    summary: "SQLite serves the app (OLTP). A DuckDB/Parquet warehouse star schema serves analytics (OLAP).",
+    paragraphs: [
+      "OLTP databases optimize for correct, concurrent writes of individual rows — posts, likes, view_events. Star schemas flip the shape: dimensions (user, post, date, surface) surround fact tables (views, engagement, posts) so analytic GROUP BYs stay readable and fast.",
+      "npm run warehouse:build copies SQLite into warehouse/mock_media.duckdb and Parquet files under warehouse/out/ (gitignored). Surrogate keys join facts to dims; natural keys reconcile back to SQLite. Watermarks make reloads incremental and idempotent. See docs/warehouse.md for the mermaid ER diagram.",
+    ],
+    tryIt: [
+      { label: "Read the warehouse docs", href: "/learn/oltp-olap-star", note: "Then run npm run warehouse:build locally and open docs/warehouse.md." },
+      { label: "View analytics lesson", href: "/learn/view-analytics" },
+      { label: "Schema explorer", href: "/schema" },
+    ],
+    tables: ["users", "posts", "view_events", "likes", "follows"],
+  },
 ];
 
 export function getLesson(slug: string): Lesson | undefined {
