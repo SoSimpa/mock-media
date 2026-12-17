@@ -9,10 +9,24 @@ import { RichText } from './rich-text'
 import { useApp } from './providers'
 import { ConfirmDialog } from './confirm-dialog'
 import { ViewTracker, type ViewSurface } from './view-tracker'
+import { PostMediaList } from './post-media'
 import { getApi } from '@/lib/ui-api'
 import type { PostView } from '@/lib/ui-types'
 
-function PostMedia({ url, mime }: { url: string; mime: string | null }) {
+function LegacyPostMedia({ url, mime }: { url: string; mime: string | null }) {
+  if (mime?.startsWith('video/')) {
+    return (
+      <video
+        data-testid="post-video"
+        data-mime={mime}
+        controls
+        playsInline
+        preload="metadata"
+        className="mt-2 max-h-96 w-full rounded-xl border border-slate-200 bg-black object-contain"
+        src={url}
+      />
+    )
+  }
   return (
     // eslint-disable-next-line @next/next/no-img-element -- local /api/media URLs; user uploads
     <img
@@ -23,6 +37,16 @@ function PostMedia({ url, mime }: { url: string; mime: string | null }) {
       className="mt-2 max-h-80 w-full rounded-xl border border-slate-200 object-cover"
     />
   )
+}
+
+function PostAttachments({ post }: { post: PostView }) {
+  if (post.media && post.media.length > 0) {
+    return <PostMediaList media={post.media} />
+  }
+  if (post.media_url) {
+    return <LegacyPostMedia url={post.media_url} mime={post.media_mime} />
+  }
+  return null
 }
 
 function QuotedBlock({ post }: { post: PostView }) {
@@ -39,7 +63,7 @@ function QuotedBlock({ post }: { post: PostView }) {
       <p className="mt-1 line-clamp-4 whitespace-pre-wrap break-words text-sm text-slate-800">
         <RichText text={post.body} />
       </p>
-      {post.media_url && <PostMedia url={post.media_url} mime={post.media_mime} />}
+      <PostAttachments post={post} />
     </Link>
   )
 }
@@ -308,7 +332,7 @@ export function PostCard({
               <RichText text={current.body} />
             </p>
           )}
-          {!editing && current.media_url && <PostMedia url={current.media_url} mime={current.media_mime} />}
+          {!editing && <PostAttachments post={current} />}
           {!editing && current.quoted_post && <QuotedBlock post={current.quoted_post} />}
           <div className="mt-3 flex flex-wrap items-center gap-4 text-sm text-slate-500">
             <Link href={'/post/' + current.id} className="flex items-center gap-1.5 hover:text-sky-600" aria-label={current.comment_count + ' comments'}>

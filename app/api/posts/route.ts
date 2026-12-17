@@ -1,4 +1,5 @@
 import { createPost } from "@/lib/db";
+import type { MediaInsertInput } from "@/lib/media";
 import { apiError, checkOrigin, json, readJson, requireAuth, route } from "@/app/api/_lib/http";
 
 export const POST = route(async (req: Request) => {
@@ -30,6 +31,37 @@ export const POST = route(async (req: Request) => {
     media_mime = body.media_mime;
   }
 
-  const post = createPost(auth.viewer.id, body.body, { media_path, media_mime, quote_of_post_id });
+  let media: MediaInsertInput[] | null = null;
+  if (body.media !== undefined && body.media !== null) {
+    if (!Array.isArray(body.media)) {
+      return apiError("VALIDATION_ERROR", "media must be an array", "media");
+    }
+    if (body.media.length > 8) {
+      return apiError("VALIDATION_ERROR", "At most 8 media items per post", "media");
+    }
+    media = [];
+    for (let i = 0; i < body.media.length; i++) {
+      const m = body.media[i];
+      if (!m || typeof m !== "object") {
+        return apiError("VALIDATION_ERROR", "media items must be objects", "media");
+      }
+      if (typeof m.path !== "string" || typeof m.mime !== "string") {
+        return apiError("VALIDATION_ERROR", "media.path and media.mime are required", "media");
+      }
+      const kind =
+        m.kind === "video" || String(m.mime).startsWith("video/") ? "video" : "image";
+      media.push({
+        kind,
+        path: m.path,
+        mime: m.mime,
+        position: typeof m.position === "number" ? m.position : i,
+        bytes: typeof m.bytes === "number" ? m.bytes : null,
+        duration_ms: typeof m.duration_ms === "number" ? m.duration_ms : null,
+        poster_path: typeof m.poster_path === "string" ? m.poster_path : null,
+      });
+    }
+  }
+
+  const post = createPost(auth.viewer.id, body.body, { media_path, media_mime, quote_of_post_id, media });
   return json({ post }, 201);
 });

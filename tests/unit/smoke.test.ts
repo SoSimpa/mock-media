@@ -41,6 +41,7 @@ describe('QA smoke: database files', () => {
       'follows',
       'hashtags',
       'likes',
+      'media',
       'mentions',
       'messages',
       'mutes',

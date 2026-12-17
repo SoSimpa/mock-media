@@ -23,7 +23,8 @@ Status: contract for Milestone 2 wire-up. Shapes mirror `lib/ui-types.ts` (`Publ
 
 ```ts
 PublicUser         = { id, username, display_name, bio: string|null, avatar_url: string|null, created_at }
-PostView           = { id, body, created_at, edited_at: string|null, media_path, media_mime, media_url, quote_of_post_id, quoted_post: PostView|null, author: PublicUser, like_count, comment_count, liked_by_me, repost_count, reposted_by_me, bookmarked_by_me, view_count }
+MediaItem          = { id, post_id, kind: "image"|"video", path, mime, position, bytes, duration_ms, poster_path, url, poster_url }
+PostView           = { id, body, created_at, edited_at: string|null, media_path, media_mime, media_url, quote_of_post_id, quoted_post: PostView|null, author: PublicUser, like_count, comment_count, liked_by_me, repost_count, reposted_by_me, bookmarked_by_me, view_count, media: MediaItem[] }
 CommentView        = { id, post_id, parent_comment_id: number|null, body, created_at, edited_at: string|null, author: PublicUser }
 ProfileView        = { user: PublicUser, follower_count, following_count, post_count, is_following, is_me, is_blocked_by_me, has_blocked_me, is_muted_by_me }
 ConversationView   = { id, created_at, updated_at, other_user: PublicUser, last_body, last_created_at, last_sender_id, unread_count }
@@ -136,8 +137,9 @@ Notes on the implemented routes:
 - Unknown routes/ids return the JSON error shape with `404 NOT_FOUND`.
 
 ### POST /api/posts  (auth)
-Request: `{ "body": "Hello world", "media_path"?: string, "media_mime"?: "image/jpeg"|"image/png"|"image/webp"|"image/gif", "quote_of_post_id"?: number }` (1–280 chars after trim).
+Request: `{ "body": "Hello world", "media_path"?: string, "media_mime"?: "image/jpeg"|"image/png"|"image/webp"|"image/gif"|"video/mp4"|"video/webm", "media"?: MediaInsert[], "quote_of_post_id"?: number }` (1–280 chars after trim).
 - `media_path` / `media_mime` must be set together and reference a file you just uploaded under `posts/<yourUserId>/…` via `POST /api/uploads`.
+- Optional `media` array (≤8) writes normalized `media` rows (images + video, position, duration_ms, poster_path). Video is stored primarily in `media`; legacy `posts.media_*` mirrors the first image when present.
 - `quote_of_post_id` creates a quote post (notifies the original author with type `quote`).
 Response `201`: `{ "post": PostView }`.
 
@@ -291,7 +293,7 @@ Demo only; would be removed or admin-gated in a real app.
 | PUT/DELETE repost | `repostPost` / `unrepostPost` (repost notification on new repost) |
 | PUT/DELETE bookmark | `bookmarkPost` / `unbookmarkPost` |
 | GET /api/bookmarks | `getBookmarks` |
-| POST /api/uploads | `saveImageUpload` (`lib/uploads.ts`) |
+| POST /api/uploads | `savePostMediaUpload` / `saveImageUpload` (`lib/uploads.ts`) |
 | GET /api/media/… | `readUpload` |
 | PUT/DELETE follow | `followUser` / `unfollowUser` (follow notification on new follow) |
 | GET/POST /api/conversations | `listConversations` / `openConversation` |
@@ -303,13 +305,17 @@ Demo only; would be removed or admin-gated in a real app.
 ## Media uploads (local disk)
 
 ### POST /api/uploads  (auth)
-`multipart/form-data` with `file` (required) and optional `purpose` = `post` | `avatar` (default `post`).
-- Allowed MIME (magic-byte sniffed): `image/jpeg`, `image/png`, `image/webp`, `image/gif`.
-- Max size: 2 MB. Stored under gitignored `uploads/<purpose>s/<userId>/<uuid>.<ext>`.
-Response `201`: `{ "media_path", "media_mime", "url", "bytes", "purpose", "trace" }` where `url` is `/api/media/<media_path>`.
+`multipart/form-data` with `file` (required), optional `purpose` = `post` | `avatar` (default `post`), and optional `poster` image for video.
+- Images (magic-byte sniffed): `image/jpeg`, `image/png`, `image/webp`, `image/gif` — max 2 MB.
+- Video (post purpose only): `video/mp4` (ftyp) / `video/webm` (EBML) — max 50 MB; MP4 duration ≤ 3 minutes when `mvhd` is parseable (no ffmpeg). Optional poster image.
+- Stored under gitignored `uploads/<purpose>s/<userId>/<uuid>.<ext>`.
+Response `201`: `{ "media_path", "media_mime", "url", "bytes", "kind", "duration_ms", "poster_path", "poster_url", "purpose", "trace" }` where `url` is `/api/media/<media_path>`.
 
 ### GET /api/media/[...path]
-Serves a stored upload. Path must match `posts|avatars/<userId>/<uuid>.(jpg|png|webp|gif)`. Path traversal / wrong type → `404`. Headers: `X-Content-Type-Options: nosniff`, `Content-Disposition: inline`.
+Serves a stored upload. Path must match `posts|avatars/<userId>/<uuid>.(jpg|png|webp|gif|mp4|webm)`. Path traversal / wrong type → `404`. Headers: `X-Content-Type-Options: nosniff`, `Content-Disposition: inline`.
+
+### Normalized `media` table
+Posts may have multiple attachments (`media.position`). Each row has `kind` (`image`|`video`), `path`, `mime`, optional `bytes` / `duration_ms` / `poster_path`. `PostView.media` is filled from `SELECT … FROM media WHERE post_id = ? ORDER BY position`. Cascades on post delete.
 
 ## Reposts, quotes, bookmarks
 
