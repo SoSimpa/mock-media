@@ -1,6 +1,6 @@
 # Status
 
-- 2026-12-17 ~3:00 AM ET: **PR C** Docker Compose + GitHub Actions (`cursor/compose-ci-7b02`) on PR B tip `9586235` (#24). Anton approves merge **after** #23+#24 land on `main`, once compose + GHA gates are green. Rebase onto `main` then merge; coordinate with merge worker. Observability/contracts/benchmarks stay queued.
+- 2026-12-17 ~3:00 AM ET: **PR C** Compose+CI open (`cursor/compose-ci-7b02` / #25) on PR B tip `9586235` (#24). Anton approves merge **after** #23+#24 land on `main`, once compose + GHA are green. Rebase onto `main` then merge; coordinate with merge worker `bc-e260617c`. Observability/contracts/benchmarks stay queued.
 - 2026-12-17 ~2:55 AM ET: **PR B** (#24) rebased onto PR A incremental tip — Dagster no longer force `--full-refresh`; passes `partition_date`. **Do not merge**.
 - 2026-12-17 ~2:50 AM ET: **PR A** (#23) incremental warehouse fix — DuckDB `delete+insert` (drop `merge`); `--partition-date` for daily rebuilds; `--full-refresh` only on `--full-rebuild`. Idempotency tests. **Do not merge** — Anton reviews.
 - 2026-12-17 ~2:40 AM ET: **PR B** Dagster orchestration open (`cursor/dagster-orchestration-f1be` / #24) stacked on PR A (#23). Software-defined assets, daily schedule, `npm run dagster:dev`, `/learn/orchestration`. **Do not merge**.
