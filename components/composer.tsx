@@ -9,6 +9,9 @@ import { getApi } from '@/lib/ui-api'
 import type { PostView } from '@/lib/ui-types'
 
 const MAX = 280
+/** Keep in sync with lib/uploads.ts ceilings (client-side early reject). */
+const MAX_IMAGE_BYTES = 2 * 1024 * 1024
+const MAX_VIDEO_BYTES = 50 * 1024 * 1024
 const ACCEPT_MEDIA =
   'image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm'
 
@@ -51,6 +54,26 @@ export function Composer({
     for (const file of files) {
       if (next.length >= 8) break
       const kind = file.type.startsWith('video/') ? 'video' : 'image'
+      const max = kind === 'video' ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES
+      if (file.size > max) {
+        setError(
+          kind === 'video'
+            ? 'Video must be at most 50 MB'
+            : 'Image must be at most 2 MB',
+        )
+        if (fileRef.current) fileRef.current.value = ''
+        return
+      }
+      if (kind === 'image' && !file.type.startsWith('image/')) {
+        setError('File must be a JPEG, PNG, WebP, or GIF image')
+        if (fileRef.current) fileRef.current.value = ''
+        return
+      }
+      if (kind === 'video' && file.type !== 'video/mp4' && file.type !== 'video/webm') {
+        setError('File must be an MP4 or WebM video')
+        if (fileRef.current) fileRef.current.value = ''
+        return
+      }
       next.push({
         file,
         previewUrl: URL.createObjectURL(file),
