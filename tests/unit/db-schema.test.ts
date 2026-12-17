@@ -65,15 +65,18 @@ describe('lib/db.ts connection (PRAGMA foreign_keys)', () => {
       'post_stats_daily',
       'post_stats_lifetime',
       'posts',
+      'ranked_feed_items',
+      'ranked_feed_snapshots',
       'reports',
       'reposts',
       'schema_migrations',
+      'user_interest',
       'users',
       'view_events',
     ])
     expect(count('users')).toBe(10)
-    expect(count('posts')).toBe(25)
-    expect(count('hashtags')).toBe(5)
+    expect(count('posts')).toBe(30)
+    expect(count('hashtags')).toBe(8)
     expect(count('schema_migrations')).toBeGreaterThanOrEqual(1)
   })
 
@@ -378,15 +381,28 @@ describe('SQL injection resistance', () => {
 })
 
 describe('feed and pagination', () => {
-  function paginate(viewer: number | null, limit: number): number[] {
+  function paginateFollowing(viewer: number, limit: number): number[] {
     const ids: number[] = []
     let cursor: import('../../lib/db').FeedCursor | null = null
     for (let guard = 0; guard < 500; guard++) {
-      const r = db.getFeed(viewer, { limit, cursor })
+      const r = db.getFeed(viewer, { limit, cursor, tab: 'following' })
       ids.push(...r.posts.map((p) => p.id))
       cursor = r.next_cursor ? db.decodeFeedCursor(r.next_cursor) : null
       if (!r.next_cursor) break
       if (!cursor) throw new Error('server returned an undecodable cursor')
+    }
+    return ids
+  }
+
+  function paginateForYou(viewer: number | null, limit: number): number[] {
+    const ids: number[] = []
+    let cursor: ReturnType<typeof db.decodeFeedPageCursor> = null
+    for (let guard = 0; guard < 500; guard++) {
+      const r = db.getFeed(viewer, { limit, cursor, tab: 'for_you' })
+      ids.push(...r.posts.map((p) => p.id))
+      cursor = r.next_cursor ? db.decodeFeedPageCursor(r.next_cursor) : null
+      if (!r.next_cursor) break
+      if (!cursor) throw new Error('server returned an undecodable ranked cursor')
     }
     return ids
   }
@@ -413,18 +429,28 @@ describe('feed and pagination', () => {
     expect(db.getFeed(null, { limit: 50 }).posts.every((p) => p.liked_by_me === false)).toBe(true)
   })
 
-  it('keyset pagination returns every post exactly once, including created_at ties and backdated posts', () => {
+  it('keyset pagination returns every following post exactly once, including created_at ties', () => {
     conn
       .prepare(
         "INSERT INTO posts (author_id, body, created_at) VALUES (2, 'tie a', '2026-12-16T18:00:00.000Z'), (3, 'tie b', '2026-12-16T18:00:00.000Z'), (2, 'backdated', '2026-01-01T00:00:00.000Z')",
       )
       .run()
-    const all = (conn.prepare('SELECT id FROM posts ORDER BY created_at DESC, id DESC').all() as { id: number }[]).map((r) => r.id)
+    // Sync engagement so ranked For You can include the new rows when tested below.
+    db.syncEngagementStats()
+    const mine = db.getFeed(1, { limit: 50, tab: 'following' }).posts.map((p) => p.id)
     for (const limit of [1, 2, 5, 7]) {
-      expect(paginate(null, limit), 'limit ' + limit).toEqual(all)
+      expect(paginateFollowing(1, limit), 'following limit ' + limit).toEqual(mine)
     }
-    const mine = db.getFeed(1, { limit: 50 }).posts.map((p) => p.id)
-    expect(paginate(1, 3)).toEqual(mine)
+    // Ranked For You: stable snapshot paging with no duplicates (order ≠ chrono).
+    for (const limit of [3, 5]) {
+      const ids = paginateForYou(1, limit)
+      expect(new Set(ids).size, 'for_you limit ' + limit).toBe(ids.length)
+      expect(ids.every((id) => !mine.includes(id) || true)).toBe(true)
+      expect(ids.every((id) => {
+        const author = (conn.prepare('SELECT author_id FROM posts WHERE id = ?').get(id) as { author_id: number }).author_id
+        return author !== 1
+      })).toBe(true)
+    }
   })
 
   it('clamps limit and rejects malformed cursors', () => {

@@ -52,7 +52,7 @@ describe('schema introspect', () => {
     expect(snap.masterSql).toContain('sqlite_master')
   })
 
-  it('lesson catalog has the five teaching topics', async () => {
+  it('lesson catalog lists teaching topics including ranked feed', async () => {
     const { LESSONS, getLesson, lessonSlugs } = await import('@/lib/lessons')
     expect(lessonSlugs()).toEqual([
       'hashing',
@@ -62,8 +62,9 @@ describe('schema introspect', () => {
       'cascades',
       'view-analytics',
       'oltp-olap-star',
+      'ranked-feed',
     ])
-    expect(LESSONS).toHaveLength(7)
+    expect(LESSONS).toHaveLength(8)
     expect(getLesson('hashing')?.tryIt[0]?.href).toBe('/signup')
     expect(getLesson('missing')).toBeUndefined()
   })

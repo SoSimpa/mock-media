@@ -50,9 +50,12 @@ describe('QA smoke: database files', () => {
       'post_stats_daily',
       'post_stats_lifetime',
       'posts',
+      'ranked_feed_items',
+      'ranked_feed_snapshots',
       'reports',
       'reposts',
       'schema_migrations',
+      'user_interest',
       'users',
       'view_events',
     ])

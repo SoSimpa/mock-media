@@ -9,6 +9,8 @@ import Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
 import { applyPendingMigrations, hasUsersTable, stampAllMigrations } from "../lib/migrate";
+import { backfillHashtagsFromPosts } from "../lib/hashtag-backfill";
+import { rebuildUserInterests, syncEngagementStats } from "../lib/etl-interest";
 
 const dbPath = process.env.DATABASE_PATH ?? path.join(process.cwd(), "data", "app.db");
 const schemaPath = path.join(process.cwd(), "db", "schema.sql");
@@ -28,6 +30,9 @@ if (!hasUsersTable(db)) {
 }
 
 db.exec(fs.readFileSync(seedPath, "utf8"));
+backfillHashtagsFromPosts(db);
+syncEngagementStats(db);
+rebuildUserInterests(db);
 db.pragma("foreign_keys = ON");
 
 const counts = {

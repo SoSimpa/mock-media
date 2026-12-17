@@ -25,6 +25,14 @@ PRAGMA foreign_keys = ON;
 
 BEGIN;
 
+DELETE FROM ranked_feed_items;
+DELETE FROM ranked_feed_snapshots;
+DELETE FROM user_interest;
+DELETE FROM view_events;
+DELETE FROM post_stats_daily;
+DELETE FROM post_stats_lifetime;
+DELETE FROM etl_watermarks;
+DELETE FROM media;
 DELETE FROM messages;
 DELETE FROM conversations;
 DELETE FROM reports;
@@ -167,12 +175,58 @@ INSERT INTO hashtags (id, tag, created_at) VALUES
   (2, 'security',   '2026-12-11T09:00:00.000Z'),
   (3, 'jwt',        '2026-12-13T20:00:00.000Z'),
   (4, 'typescript', '2026-12-13T11:00:00.000Z'),
-  (5, 'sql',        '2026-12-14T22:00:00.000Z');
+  (5, 'sql',        '2026-12-14T22:00:00.000Z'),
+  (6, 'datascience','2026-12-16T10:00:00.000Z'),
+  (7, 'ranking',    '2026-12-16T12:00:00.000Z'),
+  (8, 'feeds',      '2026-12-16T12:00:00.000Z');
+
+-- Ranking demo posts (recent; different engagement so For You order ≠ chrono)
+INSERT INTO posts (id, author_id, body, created_at, updated_at) VALUES
+  (26, 3,  'Quiet note about CSS grids. Almost nobody engages with this. #feeds', '2026-12-16T22:00:00.000Z', '2026-12-16T22:00:00.000Z'),
+  (27, 4,  'Hot take: affinity + time decay beats pure chrono. #ranking #feeds #datascience', '2026-12-16T20:00:00.000Z', '2026-12-16T20:00:00.000Z'),
+  (28, 5,  'Deep dive: post_stats_lifetime likes/reposts/replies/views/dwell for scoring. #ranking #sql #sqlite', '2026-12-16T18:30:00.000Z', '2026-12-16T18:30:00.000Z'),
+  (29, 7,  'Fresh but lonely: brand new post with zero engagement. #feeds', '2026-12-16T23:30:00.000Z', '2026-12-16T23:30:00.000Z'),
+  (30, 8,  'Datascience notebook tips that anton_v will love after liking tagged posts. #datascience #sql', '2026-12-16T19:00:00.000Z', '2026-12-16T19:00:00.000Z');
 
 INSERT INTO post_hashtags (post_id, hashtag_id) VALUES
   (1, 1), (8, 1), (17, 1), (18, 5),
   (4, 2), (14, 2), (14, 3), (23, 2), (25, 2), (25, 3),
-  (11, 4);
+  (11, 4),
+  (26, 8), (27, 7), (27, 8), (27, 6), (28, 7), (28, 5), (28, 1),
+  (29, 8), (30, 6), (30, 5);
+
+-- Heavy engagement on ranking demo posts (27/28/30) so score ≠ chronological order
+INSERT INTO likes (user_id, post_id, created_at) VALUES
+  (2, 27, '2026-12-16T20:10:00.000Z'), (3, 27, '2026-12-16T20:11:00.000Z'),
+  (5, 27, '2026-12-16T20:12:00.000Z'), (6, 27, '2026-12-16T20:13:00.000Z'),
+  (7, 27, '2026-12-16T20:14:00.000Z'), (8, 27, '2026-12-16T20:15:00.000Z'),
+  (9, 27, '2026-12-16T20:16:00.000Z'), (10, 27, '2026-12-16T20:17:00.000Z'),
+  (2, 28, '2026-12-16T18:40:00.000Z'), (3, 28, '2026-12-16T18:41:00.000Z'),
+  (4, 28, '2026-12-16T18:42:00.000Z'), (6, 28, '2026-12-16T18:43:00.000Z'),
+  (7, 28, '2026-12-16T18:44:00.000Z'), (9, 28, '2026-12-16T18:45:00.000Z'),
+  (2, 30, '2026-12-16T19:10:00.000Z'), (3, 30, '2026-12-16T19:11:00.000Z'),
+  (4, 30, '2026-12-16T19:12:00.000Z'), (5, 30, '2026-12-16T19:13:00.000Z'),
+  (6, 30, '2026-12-16T19:14:00.000Z'),
+  (1, 27, '2026-12-16T20:20:00.000Z'), (1, 28, '2026-12-16T18:50:00.000Z'),
+  (1, 30, '2026-12-16T19:20:00.000Z');
+
+INSERT INTO reposts (user_id, post_id, created_at) VALUES
+  (2, 27, '2026-12-16T20:30:00.000Z'),
+  (6, 28, '2026-12-16T19:00:00.000Z'),
+  (9, 30, '2026-12-16T19:30:00.000Z');
+
+INSERT INTO comments (id, post_id, author_id, parent_comment_id, body, created_at, updated_at) VALUES
+  (29, 27, 2, NULL, 'This is why ranked feeds exist.', '2026-12-16T20:25:00.000Z', '2026-12-16T20:25:00.000Z'),
+  (30, 28, 1, NULL, 'Lifetimeing the dwell term next.', '2026-12-16T18:55:00.000Z', '2026-12-16T18:55:00.000Z'),
+  (31, 30, 1, NULL, 'Bookmarking for the affinity lesson.', '2026-12-16T19:25:00.000Z', '2026-12-16T19:25:00.000Z');
+
+-- Synthetic view/dwell rollups so ranked scoring has view + dwell signals
+INSERT INTO post_stats_lifetime (post_id, views, unique_viewers, total_dwell_ms, avg_dwell_ms, likes, reposts, replies, updated_at) VALUES
+  (26, 2,  2,  800,   400,  0, 0, 0, '2026-12-16T22:05:00.000Z'),
+  (27, 40, 25, 120000, 3000, 9, 1, 1, '2026-12-16T20:35:00.000Z'),
+  (28, 55, 30, 180000, 3272, 7, 1, 1, '2026-12-16T19:05:00.000Z'),
+  (29, 1,  1,  200,   200,  0, 0, 0, '2026-12-16T23:35:00.000Z'),
+  (30, 28, 18, 90000,  3214, 6, 1, 1, '2026-12-16T19:35:00.000Z');
 
 INSERT INTO mentions (mentioned_user_id, post_id, comment_id, created_at) VALUES
   (5, 25, NULL, '2026-12-16T19:00:00.000Z'),

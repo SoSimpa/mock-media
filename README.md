@@ -89,13 +89,14 @@ npm run etl:views -- --rebuild        # full recompute
 npm run dq:views                      # data-quality checks (fail loudly)
 npm run warehouse:build               # SQLite → DuckDB + Parquet star schema
 npm run warehouse:build -- --full-rebuild
+npm run etl:interest                  # rebuild user_interest + engagement counters
 ```
 
 Warehouse outputs under `warehouse/out/` and `warehouse/*.duckdb` are **gitignored**. See `docs/warehouse.md`.
 
-Keyset paging convention for feeds and later list endpoints: order by `(created_at DESC, id DESC)`, page with `(created_at, id) < (?, ?)`.
+Keyset paging: Following uses `(created_at DESC, id DESC)`. **For You** uses a ranked snapshot cursor (`r|snapshot|position`). Hashtag pages live at `/tags/[tag]`. Scoring details: `docs/scoring.md`.
 
-**View analytics (M2.5):** client IntersectionObserver → `POST /api/analytics/events` → append-only `view_events` → ETL → `post_stats_*`. Author UI at `/analytics` and per-post panel. Public `view_count` on posts. Never commit `data/`, `*.db`, or `.env.local`. See `db/EXPLAIN_ANALYTICS.md`.
+**View analytics (M2.5):** client IntersectionObserver → `POST /api/analytics/events` → append-only `view_events` → ETL → `post_stats_*`. Author UI at `/analytics` and per-post panel. Public `view_count` on posts. Never commit `data/`, `*.db`, `uploads/`, `warehouse/`, or `.env.local`. See `db/EXPLAIN_ANALYTICS.md`.
 
 Local media uploads (images + mp4/webm video) store relative paths under `uploads/` (`posts.media_path` / normalized `media` table / avatar URLs via `/api/media/…`). Files are gitignored; MIME + magic-byte validated on write (video ≤50 MB; MP4 duration capped when `mvhd` is present); served only through `GET /api/media/…`. HTML5 player does not autoplay with sound.
 

@@ -26,7 +26,41 @@ import {
   isAllowedImageMime,
 } from "./uploads";
 import { getMediaForPost, insertMediaForPost, type MediaItem, type MediaInsertInput } from "./media";
+import { parseHashtags, normalizeTag, HASHTAG_MAX_PER_POST } from "./hashtags";
+import { backfillHashtagsFromPosts } from "./hashtag-backfill";
+import {
+  rebuildUserInterests as rebuildUserInterestsRaw,
+  syncEngagementStats as syncEngagementStatsRaw,
+} from "./etl-interest";
+import {
+  createRankedSnapshot,
+  decodeRankedCursor,
+  encodeRankedCursor,
+  itemToWhy,
+  readSnapshotPage,
+  RANKED_FEATURES_SQL,
+  RANKING_SCORE_SQL_DOC,
+  TRENDING_FEATURES_SQL,
+  type RankExplanation,
+  type RankedSnapshotCursor,
+} from "./ranked-feed";
+import { DEFAULT_RANKING_WEIGHTS } from "./ranking-config";
 export type { MediaItem } from "./media";
+export type { RankExplanation } from "./ranked-feed";
+export { parseHashtags, normalizeTag, HASHTAG_MAX_PER_POST } from "./hashtags";
+export { scorePost, engagementScore, compareRanked } from "./ranking";
+export { DEFAULT_RANKING_WEIGHTS } from "./ranking-config";
+export { RANKING_SCORE_SQL_DOC, RANKED_FEATURES_SQL, TRENDING_FEATURES_SQL } from "./ranked-feed";
+
+/** Rebuild user_interest for one user or everyone (uses the process DB singleton). */
+export function rebuildUserInterests(userId?: number) {
+  return rebuildUserInterestsRaw(getDb(), userId);
+}
+
+/** Sync likes/reposts/replies onto post_stats_lifetime (uses the process DB singleton). */
+export function syncEngagementStats(postId?: number) {
+  return syncEngagementStatsRaw(getDb(), postId);
+}
 
 // ---------------------------------------------------------------------------
 // Connection
@@ -41,6 +75,7 @@ const globalForDb = globalThis as unknown as { __mockMediaDb?: DB };
 /**
  * Fresh DB → schema.sql (full M2) + stamp migrations + seed.
  * Existing DB → apply any pending migrations (M1 → M2 upgrade path).
+ * After schema/migrations: hashtag backfill, engagement sync, interest ETL.
  */
 function ensureSchema(db: DB) {
   if (!hasUsersTable(db)) {
@@ -48,9 +83,27 @@ function ensureSchema(db: DB) {
     stampAllMigrations(db);
     const seedPath = path.join(process.cwd(), "db", "seed.sql");
     if (fs.existsSync(seedPath)) db.exec(fs.readFileSync(seedPath, "utf8"));
+    finalizeRankedFeedSchema(db);
     return;
   }
-  applyPendingMigrations(db);
+  const ran = applyPendingMigrations(db);
+  if (ran.includes("004_ranked_feed_hashtags") || !hasUserInterestTable(db)) {
+    finalizeRankedFeedSchema(db);
+  }
+}
+
+function hasUserInterestTable(db: DB): boolean {
+  const row = db
+    .prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'user_interest'")
+    .get() as { n: number };
+  return row.n > 0;
+}
+
+function finalizeRankedFeedSchema(db: DB) {
+  if (!hasUserInterestTable(db)) return;
+  backfillHashtagsFromPosts(db);
+  syncEngagementStatsRaw(db);
+  rebuildUserInterestsRaw(db);
 }
 
 export function getDb(): DB {
@@ -182,12 +235,27 @@ export const SQL = {
     "LIMIT @limit",
   ].join("\n"),
 
+  /**
+   * Time-windowed trending: only posts in the last @window_hours, weighted by
+   * recency (last 24h ×4, 72h ×2, else ×1). post_count is still raw frequency
+   * in-window for the API; ORDER BY uses the weighted score.
+   */
   trendingHashtags: [
-    "SELECT h.id, h.tag, h.created_at, COUNT(ph.post_id) AS post_count",
+    "SELECT h.id, h.tag, h.created_at,",
+    "  COUNT(ph.post_id) AS post_count,",
+    "  SUM(",
+    "    CASE",
+    "      WHEN (julianday('now') - julianday(p.created_at)) * 24.0 <= 24 THEN 4.0",
+    "      WHEN (julianday('now') - julianday(p.created_at)) * 24.0 <= 72 THEN 2.0",
+    "      ELSE 1.0",
+    "    END",
+    "  ) AS trend_score",
     "FROM hashtags h",
     "JOIN post_hashtags ph ON ph.hashtag_id = h.id",
+    "JOIN posts p ON p.id = ph.post_id",
+    "WHERE julianday(p.created_at) >= julianday('now') - (@window_hours / 24.0)",
     "GROUP BY h.id",
-    "ORDER BY post_count DESC, h.tag ASC",
+    "ORDER BY trend_score DESC, post_count DESC, h.tag ASC",
     "LIMIT @limit",
   ].join("\n"),
 
@@ -526,6 +594,8 @@ export interface PostView {
   view_count: number;
   /** Normalized attachments (images + video). Empty when none. */
   media: MediaItem[];
+  /** Present on ranked For You pages — "Why am I seeing this?" breakdown. */
+  rank_explanation?: RankExplanation | null;
 }
 
 export interface CommentView {
@@ -756,6 +826,8 @@ export interface FeedCursor {
   id: number;
 }
 
+export type { RankedSnapshotCursor };
+
 const CURSOR_TS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 /** Opaque cursor = base64url("<created_at>|<id>") of the last post on the previous page. */
@@ -763,9 +835,11 @@ export function encodeFeedCursor(c: FeedCursor): string {
   return Buffer.from(c.created_at + "|" + c.id, "utf8").toString("base64url");
 }
 
-/** Returns the decoded cursor, or null if the string is not a valid feed cursor. */
+/** Chronological keyset cursor only (Following, hashtags, bookmarks, …). */
 export function decodeFeedCursor(cursor: string): FeedCursor | null {
-  if (!/^[A-Za-z0-9_-]{1,120}$/.test(cursor)) return null;
+  if (!/^[A-Za-z0-9_-]{1,160}$/.test(cursor)) return null;
+  // Ranked For You cursors use r|<snapshot>|<position> — not valid here.
+  if (decodeRankedCursor(cursor)) return null;
   const text = Buffer.from(cursor, "base64url").toString("utf8");
   const sep = text.lastIndexOf("|");
   if (sep < 0) return null;
@@ -775,16 +849,24 @@ export function decodeFeedCursor(cursor: string): FeedCursor | null {
   return { created_at, id: Number(idStr) };
 }
 
+/** Feed page cursor: chrono (Following) or ranked snapshot (For You). */
+export function decodeFeedPageCursor(cursor: string): FeedCursor | RankedSnapshotCursor | null {
+  return decodeRankedCursor(cursor) ?? decodeFeedCursor(cursor);
+}
+
+function isRankedCursor(c: FeedCursor | RankedSnapshotCursor): c is RankedSnapshotCursor {
+  return "snapshot_id" in c && typeof (c as RankedSnapshotCursor).snapshot_id === "number";
+}
+
 /**
  * Home feed with tabs:
- * - following: posts by followees ∪ own (empty when logged out)
- * - for_you: global chronological discovery feed (default when logged out)
- * Keyset pagination: pass the previous page's next_cursor as the cursor.
+ * - following: posts by followees ∪ own (empty when logged out); chrono keyset
+ * - for_you: ranked discovery (engagement + affinity + time decay); snapshot paging
  */
 export function getFeed(
   viewerId: Viewer,
-  opts: { limit?: number; cursor?: FeedCursor | null; tab?: FeedTab } = {},
-): { posts: PostView[]; next_cursor: string | null; tab: FeedTab; trace: QueryTrace } {
+  opts: { limit?: number; cursor?: FeedCursor | RankedSnapshotCursor | null; tab?: FeedTab } = {},
+): { posts: PostView[]; next_cursor: string | null; tab: FeedTab; trace: QueryTrace[] } {
   const viewer = viewerId ?? null;
   const limit = clampLimit(opts.limit);
   const tab: FeedTab =
@@ -793,13 +875,19 @@ export function getFeed(
       : viewer !== null
         ? "following"
         : "for_you";
+
+  if (tab === "for_you") {
+    return getRankedForYouFeed(viewer, { limit, cursor: opts.cursor ?? null });
+  }
+
   const useFollowing = tab === "following" && viewer !== null;
   const sql = useFollowing ? SQL.feed : SQL.globalFeed;
+  const chrono = opts.cursor && !isRankedCursor(opts.cursor) ? opts.cursor : null;
   const params = {
     viewer,
     limit: limit + 1,
-    cursor_created_at: opts.cursor?.created_at ?? null,
-    cursor_id: opts.cursor?.id ?? null,
+    cursor_created_at: chrono?.created_at ?? null,
+    cursor_id: chrono?.id ?? null,
   };
 
   if (tab === "following" && viewer === null) {
@@ -807,14 +895,16 @@ export function getFeed(
       posts: [],
       next_cursor: null,
       tab,
-      trace: {
-        label: "Following feed (logged out)",
-        sql: SQL.feed,
-        params,
-        columns: [],
-        rows: [],
-        note: "Following requires a session. Log in to see posts from people you follow plus your own.",
-      },
+      trace: [
+        {
+          label: "Following feed (logged out)",
+          sql: SQL.feed,
+          params,
+          columns: [],
+          rows: [],
+          note: "Following requires a session. Log in to see posts from people you follow plus your own.",
+        },
+      ],
     };
   }
 
@@ -826,19 +916,143 @@ export function getFeed(
     posts: page,
     next_cursor: hasMore && last ? encodeFeedCursor({ created_at: last.created_at, id: last.id }) : null,
     tab,
-    trace: {
-      label: useFollowing ? "Following feed" : "For you feed",
-      sql,
-      params,
-      columns,
-      rows: raw.slice(0, limit),
-      note:
-        (useFollowing
-          ? "Following = posts by followees ∪ own posts via the follows table. "
-          : "For you = global chronological feed (discovery; no ranking model in this demo). ") +
-        "Keyset cursor on (created_at, id): WHERE (created_at, id) < (:cursor_created_at, :cursor_id).",
-    },
+    trace: [
+      {
+        label: "Following feed",
+        sql,
+        params,
+        columns,
+        rows: raw.slice(0, limit),
+        note:
+          "Following = posts by followees ∪ own posts via the follows table. " +
+          "Keyset cursor on (created_at, id): WHERE (created_at, id) < (:cursor_created_at, :cursor_id).",
+      },
+    ],
   };
+}
+
+function getRankedForYouFeed(
+  viewer: number | null,
+  opts: { limit: number; cursor: FeedCursor | RankedSnapshotCursor | null },
+): { posts: PostView[]; next_cursor: string | null; tab: FeedTab; trace: QueryTrace[] } {
+  const db = getDb();
+  const limit = opts.limit;
+  let snapshotId: number;
+  let afterPosition = -1;
+  let buildMeta: ReturnType<typeof createRankedSnapshot> | null = null;
+
+  if (opts.cursor && isRankedCursor(opts.cursor)) {
+    snapshotId = opts.cursor.snapshot_id;
+    afterPosition = opts.cursor.position;
+  } else {
+    // Ignore stale chrono cursors on For You — start a fresh ranked snapshot.
+    buildMeta = createRankedSnapshot(db, viewer, DEFAULT_RANKING_WEIGHTS);
+    snapshotId = buildMeta.snapshot_id;
+    afterPosition = -1;
+  }
+
+  let page = readSnapshotPage(db, snapshotId, afterPosition, limit + 1);
+  if (!page || page.expired) {
+    buildMeta = createRankedSnapshot(db, viewer, DEFAULT_RANKING_WEIGHTS);
+    snapshotId = buildMeta.snapshot_id;
+    afterPosition = -1;
+    page = readSnapshotPage(db, snapshotId, afterPosition, limit + 1);
+  }
+  if (!page) {
+    return {
+      posts: [],
+      next_cursor: null,
+      tab: "for_you",
+      trace: [
+        {
+          label: "For you (ranked) — empty",
+          sql: RANKING_SCORE_SQL_DOC,
+          params: {},
+          columns: [],
+          rows: [],
+          note: "No candidates after filters.",
+        },
+      ],
+    };
+  }
+
+  const hasMore = page.items.length > limit;
+  const items = page.items.slice(0, limit);
+  const whyByPost = new Map(items.map((it) => [it.post_id, itemToWhy(it)]));
+  const posts: PostView[] = [];
+  const rawRows: Record<string, unknown>[] = [];
+
+  for (const it of items) {
+    const { posts: found, raw } = postRows(SQL.postDetail, { post_id: it.post_id, viewer });
+    const post = found[0];
+    if (!post) continue;
+    post.rank_explanation = whyByPost.get(it.post_id) ?? null;
+    posts.push(post);
+    rawRows.push({
+      ...(raw[0] ?? {}),
+      rank_score: it.score,
+      rank_position: it.position,
+      rank_engagement: it.engagement,
+      rank_following: it.following,
+      rank_affinity: it.affinity,
+      rank_freshness: it.freshness,
+    });
+  }
+
+  const last = items[items.length - 1];
+  const next_cursor =
+    hasMore && last
+      ? encodeRankedCursor({ snapshot_id: snapshotId, position: last.position })
+      : null;
+
+  const featureSql = buildMeta?.sql ?? (viewer == null ? TRENDING_FEATURES_SQL : RANKED_FEATURES_SQL);
+  const featureParams = buildMeta?.params ?? {
+    viewer,
+    candidate_limit: DEFAULT_RANKING_WEIGHTS.candidateLimit,
+    cold_hours: DEFAULT_RANKING_WEIGHTS.coldStartWindowHours,
+  };
+
+  const traces: QueryTrace[] = [
+    {
+      label: "For you — feature SQL" + (buildMeta?.cold_start ? " (cold start → trending)" : ""),
+      sql: featureSql,
+      params: featureParams,
+      columns: rawRows[0] ? Object.keys(rawRows[0]) : [],
+      rows: rawRows,
+      note:
+        "Candidates exclude own / blocked / muted. Features join post_stats_lifetime + user_interest + follows + view_events. " +
+        (buildMeta?.cold_start
+          ? "Cold start (no follows/interests): trending window only."
+          : "Personalized affinity via user_interest."),
+    },
+    {
+      label: "For you — ranking score (weights)",
+      sql: RANKING_SCORE_SQL_DOC,
+      params: {
+        ...DEFAULT_RANKING_WEIGHTS,
+        snapshot_id: snapshotId,
+      },
+      columns: ["score", "engagement", "following", "affinity", "freshness", "seen_penalty", "exploration"],
+      rows: items.map((it) => ({
+        position: it.position,
+        post_id: it.post_id,
+        score: it.score,
+        engagement: it.engagement,
+        following: it.following,
+        affinity: it.affinity,
+        freshness: it.freshness,
+        seen_penalty: it.seen_penalty,
+        exploration: it.exploration,
+      })),
+      note:
+        "Scores applied in TypeScript with DEFAULT_RANKING_WEIGHTS (same formula as unit tests). " +
+        "Snapshot " +
+        snapshotId +
+        " freezes order for stable load-more (cursor = r|snapshot|position).",
+    },
+  ];
+
+  return { posts, next_cursor, tab: "for_you", trace: traces };
 }
 
 export function getProfile(username: string, viewerId: Viewer): { profile: ProfileView | null; trace: QueryTrace } {
@@ -1314,6 +1528,8 @@ export function createComment(
     comment_id: commentId,
   });
   createMentionsFromBody({ actorId: authorId, body: text, postId: null, commentId });
+  syncEngagementStatsRaw(getDb(), postId);
+  rebuildUserInterestsRaw(getDb(), authorId);
 
   const { comments, raw, columns } = commentRows(SQL.commentById, { comment_id: commentId });
   const comment = comments[0];
@@ -1462,6 +1678,10 @@ export function likePost(userId: number, postId: number) {
     });
   }
   const like_count = likeCount(postId);
+  if (info.changes === 1) {
+    syncEngagementStatsRaw(getDb(), postId);
+    rebuildUserInterestsRaw(getDb(), userId);
+  }
   return {
     post_id: postId,
     liked_by_me: true,
@@ -1476,7 +1696,7 @@ export function likePost(userId: number, postId: number) {
         note:
           info.changes === 0
             ? "ON CONFLICT DO NOTHING: already liked (idempotent). like_count unchanged."
-            : "INSERT added one likes row + a like notification for the post author (when actor ≠ author).",
+            : "INSERT added one likes row + a like notification; synced post_stats_lifetime.likes + user_interest.",
       },
     ] satisfies QueryTrace[],
   };
@@ -1487,6 +1707,10 @@ export function unlikePost(userId: number, postId: number) {
   const params = { user_id: userId, post_id: postId };
   const info = mapConstraintErrors(() => getDb().prepare(SQL.unlikePost).run(params), "Post not found");
   const like_count = likeCount(postId);
+  if (info.changes === 1) {
+    syncEngagementStatsRaw(getDb(), postId);
+    rebuildUserInterestsRaw(getDb(), userId);
+  }
   return {
     post_id: postId,
     liked_by_me: false,
@@ -1501,7 +1725,7 @@ export function unlikePost(userId: number, postId: number) {
         note:
           info.changes === 0
             ? "No matching likes row (idempotent unlike)."
-            : "DELETE removed the likes row. like_count is COUNT(*) after the write.",
+            : "DELETE removed the likes row; synced post_stats_lifetime.likes + user_interest.",
       },
     ] satisfies QueryTrace[],
   };
@@ -1526,6 +1750,10 @@ export function repostPost(userId: number, postId: number) {
     });
   }
   const repost_count = repostCount(postId);
+  if (info.changes === 1) {
+    syncEngagementStatsRaw(getDb(), postId);
+    rebuildUserInterestsRaw(getDb(), userId);
+  }
   return {
     post_id: postId,
     reposted_by_me: true,
@@ -1540,7 +1768,7 @@ export function repostPost(userId: number, postId: number) {
         note:
           info.changes === 0
             ? "ON CONFLICT DO NOTHING: already reposted (idempotent)."
-            : "INSERT added one reposts row + a repost notification for the post author (when actor ≠ author).",
+            : "INSERT added one reposts row + notification; synced post_stats_lifetime.reposts + user_interest.",
       },
     ] satisfies QueryTrace[],
   };
@@ -1551,6 +1779,10 @@ export function unrepostPost(userId: number, postId: number) {
   const params = { user_id: userId, post_id: postId };
   const info = mapConstraintErrors(() => getDb().prepare(SQL.unrepostPost).run(params), "Post not found");
   const repost_count = repostCount(postId);
+  if (info.changes === 1) {
+    syncEngagementStatsRaw(getDb(), postId);
+    rebuildUserInterestsRaw(getDb(), userId);
+  }
   return {
     post_id: postId,
     reposted_by_me: false,
@@ -1565,7 +1797,7 @@ export function unrepostPost(userId: number, postId: number) {
         note:
           info.changes === 0
             ? "No matching reposts row (idempotent unrepost)."
-            : "DELETE removed the reposts row. repost_count is COUNT(*) after the write.",
+            : "DELETE removed the reposts row; synced post_stats_lifetime.reposts + user_interest.",
       },
     ] satisfies QueryTrace[],
   };
@@ -1732,7 +1964,6 @@ export function unfollowUser(followerId: number, username: string) {
 // Hashtags / mentions / notifications (side effects + reads)
 // ---------------------------------------------------------------------------
 
-const HASHTAG_RE = /#([a-z0-9_]{1,50})\b/gi;
 const MENTION_RE = /@([a-z0-9_]{3,30})\b/gi;
 
 /** Strip FTS operators; keep alphanumeric tokens; prefix-match with AND. */
@@ -1749,12 +1980,9 @@ export function buildFtsQuery(raw: string): string | null {
   return tokens.map((t) => t + "*").join(" AND ");
 }
 
+/** @deprecated use parseHashtags — kept as alias for call sites. */
 function extractHashtags(body: string): string[] {
-  const found = new Set<string>();
-  for (const m of body.matchAll(HASHTAG_RE)) {
-    found.add(m[1].toLowerCase());
-  }
-  return [...found];
+  return parseHashtags(body, HASHTAG_MAX_PER_POST);
 }
 
 function extractMentions(body: string): string[] {
@@ -1932,9 +2160,13 @@ export function searchHashtags(q: string, limit = 20): { hashtags: HashtagView[]
   };
 }
 
-export function getTrendingHashtags(limit = 10): { hashtags: HashtagView[]; trace: QueryTrace } {
+export function getTrendingHashtags(
+  limit = 10,
+  opts: { windowHours?: number } = {},
+): { hashtags: HashtagView[]; trace: QueryTrace } {
   const lim = Math.max(1, Math.min(50, Math.floor(limit || 10)));
-  const params = { limit: lim };
+  const window_hours = Math.max(1, Math.min(24 * 30, Math.floor(opts.windowHours ?? 168)));
+  const params = { limit: lim, window_hours };
   const rows = getDb().prepare(SQL.trendingHashtags).all(params) as Record<string, unknown>[];
   const hashtags: HashtagView[] = rows.map((r) => ({
     id: r.id as number,
@@ -1945,12 +2177,15 @@ export function getTrendingHashtags(limit = 10): { hashtags: HashtagView[]; trac
   return {
     hashtags,
     trace: {
-      label: "Trending hashtags",
+      label: "Trending hashtags (time-windowed, recent-weighted)",
       sql: SQL.trendingHashtags,
       params,
-      columns: rows[0] ? Object.keys(rows[0]) : ["id", "tag", "created_at", "post_count"],
+      columns: rows[0] ? Object.keys(rows[0]) : ["id", "tag", "created_at", "post_count", "trend_score"],
       rows,
-      note: "Ranked by COUNT(post_hashtags) — simple frequency, not realtime ranking.",
+      note:
+        "Window = last " +
+        window_hours +
+        "h. Score = Σ weight(age): ≤24h→4, ≤72h→2, else→1. Ordered by trend_score then post_count.",
     },
   };
 }
@@ -1960,8 +2195,8 @@ export function getPostsByHashtag(
   viewerId: Viewer,
   opts: { limit?: number; cursor?: FeedCursor | null } = {},
 ): { posts: PostView[]; next_cursor: string | null; trace: QueryTrace } {
-  const normalized = tag.trim().toLowerCase().replace(/^#/, "");
-  if (!/^[a-z0-9_]{1,50}$/.test(normalized)) {
+  const normalized = normalizeTag(tag);
+  if (!normalized) {
     throw new DbError("VALIDATION_ERROR", "Invalid hashtag", "tag");
   }
   const limit = clampLimit(opts.limit);

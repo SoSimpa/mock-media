@@ -117,9 +117,9 @@ test.describe('mentions and hashtags as links', () => {
     const id = (await created.json()).post.id
     await page.goto('/post/' + id)
     await expect(page.getByTestId('mention-link')).toHaveAttribute('href', '/profile/maya_chen')
-    await expect(page.getByTestId('hashtag-link')).toHaveAttribute('href', '/hashtag/sqlite')
+    await expect(page.getByTestId('hashtag-link')).toHaveAttribute('href', '/tags/sqlite')
     await page.getByTestId('hashtag-link').click()
-    await expect(page).toHaveURL(/\/hashtag\/sqlite/)
+    await expect(page).toHaveURL(/\/tags\/sqlite/)
     await expect(page.getByTestId('hashtag-title')).toHaveText('#sqlite')
     await expect(page.getByTestId('post-card').first()).toBeVisible()
   })

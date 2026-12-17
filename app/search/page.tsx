@@ -140,16 +140,12 @@ function SearchInner({ initialQ }: { initialQ: string }) {
           <ul className="flex flex-wrap gap-2" data-testid="search-trending">
             {trending.map((h) => (
               <li key={h.id}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const next = '#' + h.tag
-                    router.replace('/search?q=' + encodeURIComponent(next))
-                  }}
-                  className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-[#18453B] hover:bg-slate-50"
+                <Link
+                  href={'/tags/' + encodeURIComponent(h.tag)}
+                  className="inline-block rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-[#18453B] hover:bg-slate-50"
                 >
                   #{h.tag} · {h.post_count}
-                </button>
+                </Link>
               </li>
             ))}
           </ul>
@@ -199,7 +195,7 @@ function SearchInner({ initialQ }: { initialQ: string }) {
               <ul className="flex flex-wrap gap-2">
                 {hashtags.map((h) => (
                   <li key={h.id} className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm">
-                    <Link href={'/hashtag/' + encodeURIComponent(h.tag)} className="font-medium text-[#18453B] hover:underline">
+                    <Link href={'/tags/' + encodeURIComponent(h.tag)} className="font-medium text-[#18453B] hover:underline">
                       #{h.tag}
                     </Link>
                     <span className="ml-2 text-xs text-slate-500">{h.post_count} posts</span>

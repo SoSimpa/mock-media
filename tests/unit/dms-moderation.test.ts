@@ -78,7 +78,7 @@ describe('block / mute / report', () => {
 
     const feed = db.getFeed(1, { tab: 'for_you', limit: 50 })
     expect(feed.posts.every((p) => p.author.username !== 'maya_chen')).toBe(true)
-    expect(feed.trace.sql).toMatch(/blocks/i)
+    expect(feed.trace.some((t) => /blocks/i.test(t.sql))).toBe(true)
 
     expect(() => db.openConversation(1, 'maya_chen')).toThrow(/block/i)
     expect(() => db.followUser(1, 'maya_chen')).toThrow(/block/i)
@@ -102,7 +102,7 @@ describe('block / mute / report', () => {
 
     const feed = db.getFeed(1, { tab: 'for_you', limit: 50 })
     expect(feed.posts.every((p) => p.author.username !== 'leo_park')).toBe(true)
-    expect(feed.trace.sql).toMatch(/mutes/i)
+    expect(feed.trace.some((t) => /mutes/i.test(t.sql))).toBe(true)
 
     const posts = db.getUserPosts('leo_park', 1)
     // Mute alone should not wipe the profile timeline.

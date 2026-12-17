@@ -68,6 +68,59 @@ function QuotedBlock({ post }: { post: PostView }) {
   )
 }
 
+function RankWhy({ post }: { post: PostView }) {
+  const why = post.rank_explanation
+  const [open, setOpen] = useState(false)
+  if (!why) return null
+  return (
+    <div className="mt-2" data-testid="rank-why">
+      <button
+        type="button"
+        data-testid="rank-why-toggle"
+        onClick={() => setOpen((v) => !v)}
+        className="text-xs font-medium text-[#18453B] hover:underline"
+      >
+        {open ? 'Hide ranking breakdown' : 'Why am I seeing this?'}
+      </button>
+      {open && (
+        <div
+          data-testid="rank-why-panel"
+          className="mt-1.5 rounded-xl border border-slate-200 bg-slate-50/90 px-3 py-2 text-xs leading-5 text-slate-700"
+        >
+          <div className="font-semibold text-slate-900">Score {why.score.toFixed(2)}</div>
+          <ul className="mt-1 list-disc space-y-0.5 pl-4">
+            {why.reasons.map((r) => (
+              <li key={r}>{r}</li>
+            ))}
+          </ul>
+          <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-0.5 font-mono text-[11px] text-slate-600">
+            <dt>engagement</dt>
+            <dd>{why.engagement.toFixed(2)}</dd>
+            <dt>following</dt>
+            <dd>{why.following.toFixed(2)}</dd>
+            <dt>affinity</dt>
+            <dd>{why.affinity.toFixed(2)}</dd>
+            <dt>freshness</dt>
+            <dd>{why.freshness.toFixed(2)}</dd>
+            {why.seen_penalty !== 0 && (
+              <>
+                <dt>seen</dt>
+                <dd>{why.seen_penalty.toFixed(2)}</dd>
+              </>
+            )}
+            {why.exploration !== 0 && (
+              <>
+                <dt>exploration</dt>
+                <dd>{why.exploration.toFixed(2)}</dd>
+              </>
+            )}
+          </dl>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function PostCard({
   post,
   onChange,
@@ -75,6 +128,7 @@ export function PostCard({
   linkToDetail = true,
   onQuote,
   surface = 'feed',
+  showRankWhy = false,
 }: {
   post: PostView
   onChange?: (p: PostView) => void
@@ -85,6 +139,8 @@ export function PostCard({
   onQuote?: (p: PostView) => void
   /** Analytics surface for IntersectionObserver view tracking. */
   surface?: ViewSurface
+  /** Show “Why am I seeing this?” when For You includes rank_explanation. */
+  showRankWhy?: boolean
 }) {
   const { user, setActionTraces, setHoodOpen } = useApp()
   const router = useRouter()
@@ -334,6 +390,7 @@ export function PostCard({
           )}
           {!editing && <PostAttachments post={current} />}
           {!editing && current.quoted_post && <QuotedBlock post={current.quoted_post} />}
+          {showRankWhy && !editing && <RankWhy post={current} />}
           <div className="mt-3 flex flex-wrap items-center gap-4 text-sm text-slate-500">
             <Link href={'/post/' + current.id} className="flex items-center gap-1.5 hover:text-sky-600" aria-label={current.comment_count + ' comments'}>
               <MessageCircle size={17} /> {current.comment_count}
