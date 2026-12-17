@@ -25,7 +25,9 @@ Status: contract for Milestone 2 wire-up. Shapes mirror `lib/ui-types.ts` (`Publ
 PublicUser         = { id, username, display_name, bio: string|null, avatar_url: string|null, created_at }
 PostView           = { id, body, created_at, edited_at: string|null, media_path, media_mime, media_url, quote_of_post_id, quoted_post: PostView|null, author: PublicUser, like_count, comment_count, liked_by_me, repost_count, reposted_by_me, bookmarked_by_me }
 CommentView        = { id, post_id, parent_comment_id: number|null, body, created_at, edited_at: string|null, author: PublicUser }
-ProfileView        = { user: PublicUser, follower_count, following_count, post_count, is_following, is_me }
+ProfileView        = { user: PublicUser, follower_count, following_count, post_count, is_following, is_me, is_blocked_by_me, has_blocked_me, is_muted_by_me }
+ConversationView   = { id, created_at, updated_at, other_user: PublicUser, last_body, last_created_at, last_sender_id, unread_count }
+MessageView        = { id, conversation_id, sender_id, body, read_at, created_at, sender: PublicUser }
 SuggestedUser      = PublicUser & { is_following, follower_count }
 HashtagView        = { id, tag, created_at, post_count }
 NotificationView   = { id, type, post_id: number|null, comment_id: number|null, read_at: string|null, created_at, actor: PublicUser }
@@ -292,6 +294,11 @@ Demo only; would be removed or admin-gated in a real app.
 | POST /api/uploads | `saveImageUpload` (`lib/uploads.ts`) |
 | GET /api/media/… | `readUpload` |
 | PUT/DELETE follow | `followUser` / `unfollowUser` (follow notification on new follow) |
+| GET/POST /api/conversations | `listConversations` / `openConversation` |
+| GET/POST /api/conversations/:id/messages | `getMessages` / `sendMessage` (message notification) |
+| PUT/DELETE block | `blockUser` / `unblockUser` |
+| PUT/DELETE mute | `muteUser` / `unmuteUser` |
+| POST /api/posts/:id/report | `reportPost` |
 
 ## Media uploads (local disk)
 
@@ -319,6 +326,60 @@ Viewer's saved posts, newest bookmark first (keyset on bookmark `created_at` + `
 
 `PostView` also includes `media_path`, `media_mime`, `media_url`, `quote_of_post_id`, `quoted_post`, `repost_count`, `reposted_by_me`, `bookmarked_by_me`.
 
+## Direct messages (1:1, refresh-based)
+
+No websockets / SSE. Clients list and open threads, then refresh (or re-navigate) to poll.
+
+### GET /api/conversations?trace=1  (auth)
+Viewer's 1:1 threads, newest `updated_at` first. Response:
+```json
+{ "conversations": ConversationView[], "trace"?: QueryTrace[] }
+```
+`ConversationView = { id, created_at, updated_at, other_user: PublicUser, last_body, last_created_at, last_sender_id, unread_count }`.
+
+### POST /api/conversations  (auth)
+Open or create a thread. Request `{ "username": "maya_chen" }`.
+Response `200` (existing) or `201` (created): `{ "conversation": ConversationView, "created": boolean, "trace": QueryTrace[] }`.
+Errors: `400` messaging yourself; `403` if a block exists either way; `404` unknown user.
+
+### GET /api/conversations/:id/messages?limit=50&cursor=<opaque>&mark_read=1&trace=1  (auth)
+Keyset page of messages (query newest-first; response array is chronological). Member-only.
+By default marks inbound unread messages as read (`mark_read=0` to skip).
+Response `{ "messages": MessageView[], "next_cursor", "marked_read", "trace"? }`.
+`MessageView = { id, conversation_id, sender_id, body, read_at, created_at, sender: PublicUser }`.
+
+### POST /api/conversations/:id/messages  (auth)
+Request `{ "body": "Hello" }` (1–2000 chars). Touches `conversations.updated_at` and inserts a `message` notification for the recipient.
+Response `201`: `{ "message": MessageView, "trace": QueryTrace[] }`. `403` if blocked.
+
+## Moderation (block / mute / report)
+
+Feed/search/hashtag discovery filters out authors the viewer **blocked**, who **blocked** the viewer, or the viewer **muted**. Profile pages still load; user posts are hidden when a block exists either way (mute alone does not hide the profile timeline).
+
+### PUT /api/users/:username/block  (auth) / DELETE  (auth)
+Idempotent block / unblock. Block also deletes follow edges both ways.
+Response `{ "username", "is_blocked_by_me", "trace" }`. Cannot block yourself (`400`).
+
+### PUT /api/users/:username/mute  (auth) / DELETE  (auth)
+Idempotent mute / unmute (feed filter only; DMs/profile still allowed).
+Response `{ "username", "is_muted_by_me", "trace" }`.
+
+### POST /api/posts/:id/report  (auth)
+Request `{ "reason": "…" }` (1–500 chars). Stores a `reports` row with `post_id` + `reported_user_id` (author). Demo only — no admin queue or auto-takedown.
+Response `201`: `{ "report": { id, reporter_id, reported_user_id, post_id, comment_id, reason, created_at }, "trace" }`.
+Cannot report your own post (`400`).
+
+`ProfileView` also includes `is_blocked_by_me`, `has_blocked_me`, `is_muted_by_me`.
+
+| Route | Helper |
+|---|---|
+| GET/POST /api/conversations | `listConversations` / `openConversation` |
+| GET/POST …/messages | `getMessages` / `sendMessage` |
+| PUT/DELETE block | `blockUser` / `unblockUser` |
+| PUT/DELETE mute | `muteUser` / `unmuteUser` |
+| POST report | `reportPost` |
+
 ## Skips (this surface)
 
 - **Link previews** for URLs in post/comment bodies are skipped: they would require fetching arbitrary remote URLs server-side.
+- **Realtime DMs / live notifications** — refresh/navigation only (local beta). A future live-service overhaul would add push/websockets.

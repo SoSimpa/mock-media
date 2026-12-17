@@ -17,6 +17,8 @@ const DATABASE_PATH = process.env.E2E_DATABASE_PATH
 if (path.resolve(DATABASE_PATH).startsWith(path.resolve(__dirname, 'data'))) {
   throw new Error('E2E_DATABASE_PATH must not point inside data/')
 }
+// Full E2E suite exceeds demo login/signup windows; unit tests cover the limiter.
+process.env.RATE_LIMIT_DISABLED = process.env.RATE_LIMIT_DISABLED ?? '1'
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -37,6 +39,12 @@ export default defineConfig({
     // Never attach to an unrelated server (which could be using data/app.db).
     reuseExistingServer: false,
     timeout: 120_000,
-    env: { DATABASE_PATH, NODE_ENV: process.env.E2E_DEV ? 'development' : 'production' },
+    env: {
+      DATABASE_PATH,
+      NODE_ENV: process.env.E2E_DEV ? 'development' : 'production',
+      // Full E2E suite exceeds the demo login/signup windows; rate limits are covered in unit tests
+      // and a dedicated e2e that uses a unique X-Forwarded-For (skipped when this flag is set).
+      RATE_LIMIT_DISABLED: '1',
+    },
   },
 })

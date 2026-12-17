@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { use, useCallback, useEffect, useState } from 'react'
 import { CalendarDays } from 'lucide-react'
 import { getApi } from '@/lib/ui-api'
@@ -11,6 +12,7 @@ import type { PostView, ProfileView, QueryTrace } from '@/lib/ui-types'
 
 export default function ProfilePage({ params }: { params: Promise<{ username: string }> }) {
   const { username } = use(params)
+  const router = useRouter()
   const { user, authReady, dataVersion, bumpData, refreshUser, setActionTraces, setHoodOpen } = useApp()
   const [profile, setProfile] = useState<ProfileView | null>(null)
   const [posts, setPosts] = useState<PostView[]>([])
@@ -22,6 +24,8 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
   const [avatarUrl, setAvatarUrl] = useState('')
   const [editBusy, setEditBusy] = useState(false)
   const [editError, setEditError] = useState<string | null>(null)
+  const [modBusy, setModBusy] = useState(false)
+  const [modError, setModError] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     const api = getApi()
@@ -52,11 +56,66 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
   useHoodContent({ page: 'Profile @' + username, traces }, [traces, username])
 
   async function toggleFollow() {
-    if (!profile || !user) return
-    const result = await getApi().setFollow(profile.user.username, !profile.is_following)
-    setActionTraces(result.trace)
-    setHoodOpen(true)
-    bumpData()
+    if (!profile || !user || modBusy) return
+    setModBusy(true)
+    setModError(null)
+    try {
+      const result = await getApi().setFollow(profile.user.username, !profile.is_following)
+      setActionTraces(result.trace)
+      setHoodOpen(true)
+      bumpData()
+    } catch (err) {
+      setModError(err instanceof Error ? err.message : 'Could not update follow.')
+    } finally {
+      setModBusy(false)
+    }
+  }
+
+  async function toggleBlock() {
+    if (!profile || !user || modBusy) return
+    setModBusy(true)
+    setModError(null)
+    try {
+      const result = await getApi().setBlock(profile.user.username, !profile.is_blocked_by_me)
+      setActionTraces(result.trace)
+      setHoodOpen(true)
+      bumpData()
+    } catch (err) {
+      setModError(err instanceof Error ? err.message : 'Could not update block.')
+    } finally {
+      setModBusy(false)
+    }
+  }
+
+  async function toggleMute() {
+    if (!profile || !user || modBusy) return
+    setModBusy(true)
+    setModError(null)
+    try {
+      const result = await getApi().setMute(profile.user.username, !profile.is_muted_by_me)
+      setActionTraces(result.trace)
+      setHoodOpen(true)
+      bumpData()
+    } catch (err) {
+      setModError(err instanceof Error ? err.message : 'Could not update mute.')
+    } finally {
+      setModBusy(false)
+    }
+  }
+
+  async function startDm() {
+    if (!profile || !user || modBusy) return
+    setModBusy(true)
+    setModError(null)
+    try {
+      const result = await getApi().openConversation(profile.user.username)
+      setActionTraces(result.trace)
+      setHoodOpen(true)
+      router.push('/messages/' + result.conversation.id)
+    } catch (err) {
+      setModError(err instanceof Error ? err.message : 'Could not open messages.')
+      setModBusy(false)
+    }
   }
 
   async function saveProfile(e: React.FormEvent) {
@@ -100,17 +159,38 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" data-testid="profile-header">
           <div className="h-24 bg-gradient-to-r from-[#18453B] to-emerald-600" />
           <div className="px-5 pb-5">
-            <div className="-mt-10 flex items-end justify-between">
+            <div className="-mt-10 flex flex-wrap items-end justify-between gap-2">
               <div className="rounded-full ring-4 ring-white"><Avatar user={profile.user} size={80} /></div>
               {!profile.is_me && user && (
-                <button
-                  type="button"
-                  data-testid="follow-button"
-                  onClick={toggleFollow}
-                  className={'rounded-full px-4 py-1.5 text-sm font-semibold ' + (profile.is_following ? 'border border-slate-300 text-slate-700 hover:border-rose-300 hover:text-rose-600' : 'bg-slate-900 text-white hover:bg-slate-700')}
-                >
-                  {profile.is_following ? 'Following' : 'Follow'}
-                </button>
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  {!profile.is_blocked_by_me && !profile.has_blocked_me && (
+                    <button
+                      type="button"
+                      data-testid="message-button"
+                      disabled={modBusy}
+                      onClick={() => void startDm()}
+                      className="rounded-full border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                    >
+                      Message
+                    </button>
+                  )}
+                  {!profile.is_blocked_by_me && !profile.has_blocked_me && (
+                    <button
+                      type="button"
+                      data-testid="follow-button"
+                      disabled={modBusy}
+                      onClick={() => void toggleFollow()}
+                      className={
+                        'rounded-full px-4 py-1.5 text-sm font-semibold disabled:opacity-40 ' +
+                        (profile.is_following
+                          ? 'border border-slate-300 text-slate-700 hover:border-rose-300 hover:text-rose-600'
+                          : 'bg-slate-900 text-white hover:bg-slate-700')
+                      }
+                    >
+                      {profile.is_following ? 'Following' : 'Follow'}
+                    </button>
+                  )}
+                </div>
               )}
               {profile.is_me && (
                 <div className="flex items-center gap-2">
@@ -132,6 +212,42 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
                 </div>
               )}
             </div>
+            {!profile.is_me && user && (
+              <div className="mt-3 flex flex-wrap items-center gap-2" data-testid="moderation-controls">
+                <button
+                  type="button"
+                  data-testid="mute-button"
+                  disabled={modBusy || profile.is_blocked_by_me}
+                  onClick={() => void toggleMute()}
+                  className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40"
+                >
+                  {profile.is_muted_by_me ? 'Unmute' : 'Mute'}
+                </button>
+                <button
+                  type="button"
+                  data-testid="block-button"
+                  disabled={modBusy}
+                  onClick={() => void toggleBlock()}
+                  className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-40"
+                >
+                  {profile.is_blocked_by_me ? 'Unblock' : 'Block'}
+                </button>
+                {profile.is_blocked_by_me && (
+                  <span className="text-xs text-slate-500">You blocked this account</span>
+                )}
+                {profile.has_blocked_me && !profile.is_blocked_by_me && (
+                  <span className="text-xs text-slate-500">This account blocked you</span>
+                )}
+                {profile.is_muted_by_me && !profile.is_blocked_by_me && (
+                  <span className="text-xs text-slate-500">Muted in your feed</span>
+                )}
+                {modError && (
+                  <p role="alert" className="w-full text-xs text-rose-600">
+                    {modError}
+                  </p>
+                )}
+              </div>
+            )}
             {editing && profile.is_me ? (
               <form onSubmit={saveProfile} className="mt-4 space-y-3" data-testid="edit-profile-form">
                 <label className="block text-sm">
@@ -252,7 +368,13 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
           }}
         />
       ))}
-      {profile && posts.length === 0 && <p className="rounded-2xl border border-dashed border-slate-300 p-8 text-center text-slate-500">No posts yet.</p>}
+      {profile && posts.length === 0 && (
+        <p className="rounded-2xl border border-dashed border-slate-300 p-8 text-center text-slate-500">
+          {profile.is_blocked_by_me || profile.has_blocked_me
+            ? 'Posts are hidden while a block exists between these accounts.'
+            : 'No posts yet.'}
+        </p>
+      )}
     </div>
   )
 }

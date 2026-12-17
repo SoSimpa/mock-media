@@ -89,6 +89,30 @@ export interface ProfileView {
   post_count: number
   is_following: boolean
   is_me: boolean
+  is_blocked_by_me: boolean
+  has_blocked_me: boolean
+  is_muted_by_me: boolean
+}
+
+export interface ConversationView {
+  id: number
+  created_at: string
+  updated_at: string
+  other_user: PublicUser
+  last_body: string | null
+  last_created_at: string | null
+  last_sender_id: number | null
+  unread_count: number
+}
+
+export interface MessageView {
+  id: number
+  conversation_id: number
+  sender_id: number
+  body: string
+  read_at: string | null
+  created_at: string
+  sender: PublicUser
 }
 
 export interface SuggestedUser extends PublicUser {

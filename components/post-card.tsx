@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import { Bookmark, Heart, MessageCircle, Pencil, Quote, Repeat2, Trash2 } from 'lucide-react'
+import { Bookmark, Flag, Heart, MessageCircle, Pencil, Quote, Repeat2, Trash2 } from 'lucide-react'
 import { Avatar, timeAgo } from './ui'
 import { RichText } from './rich-text'
 import { useApp } from './providers'
@@ -74,6 +74,11 @@ export function PostCard({
   const [editText, setEditText] = useState(post.body)
   const [editBusy, setEditBusy] = useState(false)
   const [editError, setEditError] = useState<string | null>(null)
+  const [reportOpen, setReportOpen] = useState(false)
+  const [reportReason, setReportReason] = useState('')
+  const [reportBusy, setReportBusy] = useState(false)
+  const [reportError, setReportError] = useState<string | null>(null)
+  const [reportDone, setReportDone] = useState(false)
   const isOwner = !!user && user.id === current.author.id
 
   async function toggleLike() {
@@ -179,6 +184,24 @@ export function PostCard({
       setEditError(err instanceof Error ? err.message : 'Could not save edits.')
     } finally {
       setEditBusy(false)
+    }
+  }
+
+  async function submitReport(e: React.FormEvent) {
+    e.preventDefault()
+    if (!reportReason.trim() || reportBusy) return
+    setReportBusy(true)
+    setReportError(null)
+    try {
+      const result = await getApi().reportPost(current.id, reportReason)
+      setActionTraces(result.trace)
+      setHoodOpen(true)
+      setReportDone(true)
+      setReportReason('')
+    } catch (err) {
+      setReportError(err instanceof Error ? err.message : 'Could not submit report.')
+    } finally {
+      setReportBusy(false)
     }
   }
 
@@ -339,8 +362,72 @@ export function PostCard({
             >
               <Bookmark size={17} className={bookmarked ? 'fill-amber-600' : ''} />
             </button>
+            {user && !isOwner && (
+              <button
+                type="button"
+                data-testid="report-button"
+                onClick={() => {
+                  setReportOpen((v) => !v)
+                  setReportError(null)
+                  setReportDone(false)
+                }}
+                title="Report post"
+                className="flex items-center gap-1.5 hover:text-rose-700"
+              >
+                <Flag size={16} />
+              </button>
+            )}
             <span className="ml-auto font-mono text-[11px] text-slate-400">posts.id={current.id}</span>
           </div>
+          {reportOpen && user && !isOwner && (
+            <form
+              onSubmit={submitReport}
+              className="mt-3 space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3"
+              data-testid="report-form"
+            >
+              {reportDone ? (
+                <p className="text-sm text-slate-700" data-testid="report-thanks">
+                  Report filed. This demo stores it in <code>reports</code> — no auto-takedown.
+                </p>
+              ) : (
+                <>
+                  <label className="block text-sm">
+                    <span className="font-medium text-slate-700">Why are you reporting this post?</span>
+                    <textarea
+                      name="reason"
+                      value={reportReason}
+                      onChange={(e) => setReportReason(e.target.value)}
+                      maxLength={500}
+                      rows={2}
+                      required
+                      className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm outline-none focus:border-[#18453B]"
+                    />
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="submit"
+                      disabled={reportBusy || !reportReason.trim()}
+                      className="rounded-lg bg-rose-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40"
+                    >
+                      Submit report
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setReportOpen(false)}
+                      className="rounded-lg px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100"
+                    >
+                      Cancel
+                    </button>
+                    {reportError && (
+                      <p role="alert" className="text-xs text-rose-600">
+                        {reportError}
+                      </p>
+                    )}
+                  </div>
+                </>
+              )}
+            </form>
+          )}
         </div>
       </div>
       <ConfirmDialog

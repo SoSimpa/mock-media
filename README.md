@@ -113,7 +113,7 @@ Open the **Under the Hood** panel on auth and feed screens:
 3. **Feed / profile** — SQL text and bound parameters that produced the view (`?trace=1` on APIs).
 4. **Debug users table** — with `DEBUG_ENDPOINTS=1` under `next dev`, inspect hashes/emails (demo only; gated off in production builds).
 
-Schema highlights for Milestone 2: notifications, FTS5 search, `edited_at`, local media uploads, quotes/reposts/bookmarks, DMs, blocks/mutes/reports, hashtags/mentions (DMs/moderation APIs land in a later PR).
+Schema highlights for Milestone 2: notifications, FTS5 search, `edited_at`, local media uploads, quotes/reposts/bookmarks, hashtags/mentions, **DMs** (`/messages`, refresh-based), and **moderation** (block / mute / report post). A future live-service overhaul would add realtime push; this local beta polls on refresh/navigation.
 
 ---
 

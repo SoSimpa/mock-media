@@ -1,5 +1,6 @@
 # Status
 
+- 2026-12-16 ~10:50 PM ET: DMs + moderation PR in flight (branch `cursor/m2-dms-moderation-6037`, base `cursor/m2-media-social-718d` / PR #11). Ships 1:1 refresh-based DMs, block/mute/report post, real SQL traces, unit+e2e. Do not merge without Anton. Live-service/realtime deferred.
 - 2026-12-16: Plan written, stack locked (Next.js + SQLite). Milestone 1 assigned.
 - 2026-12-16 6:19 PM: UI Engineer scaffold ready (Next.js 16.5.2, App Router, TS, Tailwind 4, ESLint; build passes). Pages in progress on stub data. DB Manager + Bug Tester unblocked.
 - 2026-12-16 6:24 PM: Bug Tester M1 done — QA.md, Vitest (3/3) + Playwright (2/2), build passes. Reviewed schema/seed/API.md/auth.ts. Triage: BUG-001..006 -> Database Manager (001 High priority: require exp/iat/sub; 002 enforce 8-72 byte passwords; 003 email validation; 004 block comment reparenting; 005 avatar_url http(s)/relative only; 006 debug users-table endpoint dev-only behind env flag; also PRAGMA foreign_keys=ON per connection). BUG-007 -> UI Engineer at wire-up. test-results/ to .gitignore -> Bug Tester.

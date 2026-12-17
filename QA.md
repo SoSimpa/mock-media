@@ -149,6 +149,8 @@ Reminder: `PRAGMA foreign_keys = ON` is per connection and OFF by default. Verif
 | U10 | Auth state transitions | login → feed, logout → logged-out view, expired session handled | PASS (signup → `/feed` after ~1.8 s; login stays on page with "Continue to feed"; logout → `/login`, session gone after reload) |
 | U11 | Accessibility basics | `html lang`, labeled inputs, buttons have names, keyboard navigation, focus visible | PARTIAL (lang PASS in smoke) |
 | U12 | Under the Hood panel | shows hash breakdown / JWT parts / SQL; never shows plaintext password of other users | PENDING |
+| U13 | DMs (1:1, refresh) | list/open conversation, send message, Under the Hood shows INSERT traces; no realtime required | PASS (unit `dms-moderation.test.ts` + e2e `dms-moderation.spec.ts`) |
+| U14 | Block / mute / report | block hides posts + refuses DM/follow; mute filters feed only; report stores `reports` row with SQL trace | PASS (unit + e2e) |
 
 ## 8. Cross-layer contract alignment
 

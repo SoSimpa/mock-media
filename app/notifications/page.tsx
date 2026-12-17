@@ -145,7 +145,12 @@ export default function NotificationsPage() {
       ) : (
         <ul className="space-y-2" data-testid="notifications-list">
           {items.map((n) => {
-            const href = n.post_id ? '/post/' + n.post_id : '/profile/' + n.actor.username
+            const href =
+              n.type === 'message'
+                ? '/messages'
+                : n.post_id
+                  ? '/post/' + n.post_id
+                  : '/profile/' + n.actor.username
             return (
               <li key={n.id}>
                 <Link
