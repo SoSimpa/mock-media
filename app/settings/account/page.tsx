@@ -26,10 +26,10 @@ export default function AccountSettingsPage() {
 
   useHoodContent({ page: 'Settings · Account', traces }, [traces])
 
-  if (!authReady) return <p className="text-sm text-slate-500">Loading…</p>
+  if (!authReady) return <p className="text-sm text-muted">Loading…</p>
   if (!user) {
     return (
-      <p className="text-sm text-slate-600 dark:text-slate-300">
+      <p className="text-sm text-muted">
         <button type="button" className="font-medium text-[#18453B] underline" onClick={() => router.push('/login')}>
           Log in
         </button>{' '}
@@ -87,9 +87,9 @@ export default function AccountSettingsPage() {
 
   return (
     <div className="space-y-8">
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">
-        <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-50">Change username</h2>
-        <p className="mt-1 text-sm text-slate-500">
+      <section className="rounded-2xl border border-border bg-surface p-5">
+        <h2 className="text-lg font-semibold text-foreground">Change username</h2>
+        <p className="mt-1 text-sm text-muted">
           Current: <strong>@{user.username}</strong>. Re-enter your password. Must be unique.
         </p>
         <form onSubmit={changeUsername} className="mt-4 space-y-3" data-testid="change-username-form">
@@ -101,7 +101,7 @@ export default function AccountSettingsPage() {
               onChange={(e) => setNewUsername(e.target.value)}
               autoComplete="username"
               required
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-600 dark:bg-slate-950"
+              className="w-full rounded-xl border border-border px-3 py-2"
             />
           </label>
           <label className="block text-sm">
@@ -113,7 +113,7 @@ export default function AccountSettingsPage() {
               onChange={(e) => setUsernamePassword(e.target.value)}
               autoComplete="current-password"
               required
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-600 dark:bg-slate-950"
+              className="w-full rounded-xl border border-border px-3 py-2"
             />
           </label>
           {usernameErr && <p role="alert" className="text-sm text-rose-600">{usernameErr}</p>}
@@ -128,9 +128,9 @@ export default function AccountSettingsPage() {
         </form>
       </section>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">
-        <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-50">Change password</h2>
-        <p className="mt-1 text-sm text-slate-500">
+      <section className="rounded-2xl border border-border bg-surface p-5">
+        <h2 className="text-lg font-semibold text-foreground">Change password</h2>
+        <p className="mt-1 text-sm text-muted">
           Requires a strong password. Saves a new bcrypt hash and bumps <code>token_version</code> so other JWTs stop working.
         </p>
         <form onSubmit={changePassword} className="mt-4 space-y-3" data-testid="change-password-form">
@@ -143,7 +143,7 @@ export default function AccountSettingsPage() {
               onChange={(e) => setCurrentPassword(e.target.value)}
               autoComplete="current-password"
               required
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-600 dark:bg-slate-950"
+              className="w-full rounded-xl border border-border px-3 py-2"
             />
           </label>
           <label className="block text-sm">
@@ -155,11 +155,11 @@ export default function AccountSettingsPage() {
               onChange={(e) => setNewPassword(e.target.value)}
               autoComplete="new-password"
               required
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-600 dark:bg-slate-950"
+              className="w-full rounded-xl border border-border px-3 py-2"
             />
           </label>
           {newPassword && (
-            <p data-testid="password-strength" className="text-xs text-slate-500">
+            <p data-testid="password-strength" className="text-xs text-muted">
               Strength: <span className="font-medium">{strength.label}</span> (score {strength.score}/4)
               {!strength.ok && ' — need upper, lower, and a digit or symbol'}
             </p>

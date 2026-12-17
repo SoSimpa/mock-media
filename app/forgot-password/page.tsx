@@ -36,9 +36,9 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <div className="mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+    <div className="mx-auto max-w-md rounded-2xl border border-border bg-surface p-6 shadow-sm">
       <h1 className="text-2xl font-bold tracking-tight">Forgot password</h1>
-      <p className="mt-1 text-sm text-slate-500">
+      <p className="mt-1 text-sm text-muted">
         We never say whether the account exists. In local/dev, open{' '}
         <Link href="/dev/outbox" className="font-medium text-[#18453B] underline">
           /dev/outbox
@@ -53,7 +53,7 @@ export default function ForgotPasswordPage() {
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="w-full rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-600 dark:bg-slate-950"
+            className="w-full rounded-xl border border-border px-3 py-2"
           />
         </label>
         <label className="block text-sm">
@@ -62,7 +62,7 @@ export default function ForgotPasswordPage() {
             name="username"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
-            className="w-full rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-600 dark:bg-slate-950"
+            className="w-full rounded-xl border border-border px-3 py-2"
           />
         </label>
         {error && <p role="alert" className="text-sm text-rose-600">{error}</p>}
@@ -79,7 +79,7 @@ export default function ForgotPasswordPage() {
           {busy ? 'Sending…' : 'Send reset link'}
         </button>
       </form>
-      <p className="mt-4 text-center text-sm text-slate-500">
+      <p className="mt-4 text-center text-sm text-muted">
         <Link href="/login" className="font-medium text-[#18453B] hover:underline">
           Back to login
         </Link>

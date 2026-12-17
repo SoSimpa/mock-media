@@ -74,39 +74,39 @@ export default function LoginPage() {
 
   return (
     <div className="mx-auto grid max-w-5xl gap-6 lg:grid-cols-2">
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+      <div className="rounded-2xl border border-border bg-surface p-6 shadow-sm sm:p-8">
         <h1 className="text-2xl font-bold tracking-tight">Welcome back</h1>
-        <p className="mt-1 text-sm text-slate-500">Log in to see posts from people you follow.</p>
+        <p className="mt-1 text-sm text-muted">Log in to see posts from people you follow.</p>
         <form onSubmit={submit} className="mt-6 space-y-4" data-testid="login-form">
           <label className="block">
-            <span className="mb-1 block text-sm font-medium text-slate-700">Username</span>
+            <span className="mb-1 block text-sm font-medium text-foreground">Username</span>
             <input name="username" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-[15px] outline-none focus:border-[#18453B] focus:ring-2 focus:ring-[#18453B]/15" />
+              className="w-full rounded-xl border border-border px-3 py-2 text-[15px] outline-none focus:border-brand focus:ring-2 focus:ring-brand/15" />
           </label>
           <label className="block">
-            <span className="mb-1 block text-sm font-medium text-slate-700">Password</span>
+            <span className="mb-1 block text-sm font-medium text-foreground">Password</span>
             <input name="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-[15px] outline-none focus:border-[#18453B] focus:ring-2 focus:ring-[#18453B]/15" />
+              className="w-full rounded-xl border border-border px-3 py-2 text-[15px] outline-none focus:border-brand focus:ring-2 focus:ring-brand/15" />
           </label>
           {error && <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
           <button type="submit" disabled={busy} className="w-full rounded-xl bg-[#18453B] py-2.5 font-semibold text-white hover:bg-[#12352d] disabled:opacity-50">
             {busy ? 'Checking…' : 'Log in'}
           </button>
         </form>
-        <p className="mt-3 flex flex-wrap justify-center gap-x-3 gap-y-1 text-center text-sm text-slate-500">
-          <Link href="/forgot-password" className="font-medium text-[#18453B] hover:underline" data-testid="forgot-password-link">
+        <p className="mt-3 flex flex-wrap justify-center gap-x-3 gap-y-1 text-center text-sm text-muted">
+          <Link href="/forgot-password" className="font-medium text-brand hover:underline" data-testid="forgot-password-link">
             Forgot password?
           </Link>
-          <Link href="/forgot-username" className="font-medium text-[#18453B] hover:underline" data-testid="forgot-username-link">
+          <Link href="/forgot-username" className="font-medium text-brand hover:underline" data-testid="forgot-username-link">
             Forgot username?
           </Link>
         </p>
-        <div className="mt-4 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
+        <div className="mt-4 rounded-xl bg-surface-muted p-3 text-xs text-muted">
           Demo accounts: <code>anton_v</code>, <code>maya_chen</code>, <code>leo_park</code> … all with password <code>{DEMO_PASSWORD}</code>.
         </div>
-        <p className="mt-4 text-center text-sm text-slate-500">
+        <p className="mt-4 text-center text-sm text-muted">
           New here?{' '}
-          <Link href="/signup" className="font-medium text-[#18453B] hover:underline">Sign up</Link>
+          <Link href="/signup" className="font-medium text-brand hover:underline">Sign up</Link>
         </p>
       </div>
 
@@ -115,7 +115,7 @@ export default function LoginPage() {
           <ShieldCheck size={16} className="text-sky-400" /> Under the Hood · JWT issued on login
         </div>
         {!showJwt ? (
-          <p className="mt-5 text-sm text-slate-400">Log in to receive a signed JWT (stored in the httpOnly <code>ms_token</code> cookie). Its header, payload and expiry will appear here.</p>
+          <p className="mt-5 text-sm text-muted">Log in to receive a signed JWT (stored in the httpOnly <code>ms_token</code> cookie). Its header, payload and expiry will appear here.</p>
         ) : (
           <div className="mt-5 space-y-4 text-sm">
             <div className="flex items-center justify-between">
@@ -135,7 +135,7 @@ export default function LoginPage() {
               </div>
             </div>
             {typeof payload?.exp === 'number' && (
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-muted">
                 Expires {new Date(payload.exp * 1000).toLocaleString('en-US', { timeZone: 'America/Detroit' })} ET
                 {typeof payload.iat === 'number' && ' · issued ' + new Date(payload.iat * 1000).toLocaleTimeString('en-US', { timeZone: 'America/Detroit' }) + ' ET'}
               </p>
@@ -145,12 +145,12 @@ export default function LoginPage() {
                 <div className="mb-1 font-semibold text-slate-200">Password check ({check.algorithm ?? 'bcrypt'}, cost {check.cost ?? 10})</div>
                 {check.stored_hash && (
                   <div className="break-all font-mono leading-5">
-                    <span className="text-slate-500">stored_hash: </span>
+                    <span className="text-muted">stored_hash: </span>
                     {storedParts ? (
                       <>
-                        <span className="text-slate-500">$</span><span className="text-sky-300">{storedParts.version}</span>
-                        <span className="text-slate-500">$</span><span className="text-amber-300">{String(storedParts.cost).padStart(2, '0')}</span>
-                        <span className="text-slate-500">$</span><span className="text-emerald-300">{storedParts.salt}</span>
+                        <span className="text-muted">$</span><span className="text-sky-300">{storedParts.version}</span>
+                        <span className="text-muted">$</span><span className="text-amber-300">{String(storedParts.cost).padStart(2, '0')}</span>
+                        <span className="text-muted">$</span><span className="text-emerald-300">{storedParts.salt}</span>
                         <span className="text-fuchsia-300">{storedParts.checksum}</span>
                       </>
                     ) : (
@@ -161,10 +161,10 @@ export default function LoginPage() {
                 <div className={check.match ? 'mt-1 text-emerald-300' : 'mt-1 text-rose-300'}>match: {String(check.match)}</div>
               </div>
             )}
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-muted">
               The token itself stays in the httpOnly cookie. These decoded parts come from the server (login response / <code>GET /api/auth/inspect</code>).
             </p>
-            <button type="button" onClick={() => router.push('/feed')} className="rounded-xl bg-white px-4 py-2 text-sm font-semibold text-slate-900 hover:bg-slate-200">
+            <button type="button" onClick={() => router.push('/feed')} className="rounded-xl bg-surface px-4 py-2 text-sm font-semibold text-foreground hover:bg-surface-muted">
               Continue to feed →
             </button>
           </div>

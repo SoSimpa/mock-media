@@ -46,7 +46,7 @@ export function ConfirmDialog({
         aria-modal="true"
         aria-labelledby="confirm-dialog-title"
         data-testid="confirm-dialog"
-        className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
+        className="w-full max-w-md rounded-2xl bg-surface p-6 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start gap-3">
@@ -54,8 +54,8 @@ export function ConfirmDialog({
             <AlertTriangle size={20} />
           </span>
           <div className="min-w-0">
-            <h2 id="confirm-dialog-title" className="text-lg font-semibold text-slate-900">{title}</h2>
-            <div className="mt-1 text-sm leading-6 text-slate-600">{children}</div>
+            <h2 id="confirm-dialog-title" className="text-lg font-semibold text-foreground">{title}</h2>
+            <div className="mt-1 text-sm leading-6 text-muted">{children}</div>
           </div>
         </div>
         <div className="mt-6 flex justify-end gap-2">
@@ -64,7 +64,7 @@ export function ConfirmDialog({
             data-testid="confirm-cancel"
             onClick={onCancel}
             disabled={busy}
-            className="rounded-full border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="rounded-full border border-border px-4 py-2 text-sm font-medium text-foreground hover:bg-surface-muted disabled:opacity-50"
           >
             {cancelLabel}
           </button>

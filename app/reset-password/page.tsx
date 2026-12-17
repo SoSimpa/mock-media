@@ -62,11 +62,11 @@ function ResetForm() {
           onChange={(e) => setPassword(e.target.value)}
           autoComplete="new-password"
           required
-          className="w-full rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-600 dark:bg-slate-950"
+          className="w-full rounded-xl border border-border px-3 py-2"
         />
       </label>
       {password && (
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-muted">
           Strength: <span className="font-medium">{strength.label}</span>
         </p>
       )}
@@ -84,15 +84,15 @@ function ResetForm() {
 
 export default function ResetPasswordPage() {
   return (
-    <div className="mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+    <div className="mx-auto max-w-md rounded-2xl border border-border bg-surface p-6 shadow-sm">
       <h1 className="text-2xl font-bold tracking-tight">Reset password</h1>
-      <p className="mt-1 text-sm text-slate-500">
+      <p className="mt-1 text-sm text-muted">
         Single-use token (~30 min). New password is bcrypt-hashed; <code>token_version</code> bumps to invalidate other sessions.
       </p>
-      <Suspense fallback={<p className="mt-4 text-sm text-slate-500">Loading…</p>}>
+      <Suspense fallback={<p className="mt-4 text-sm text-muted">Loading…</p>}>
         <ResetForm />
       </Suspense>
-      <p className="mt-4 text-center text-sm text-slate-500">
+      <p className="mt-4 text-center text-sm text-muted">
         <Link href="/learn/secure-reset" className="font-medium text-[#18453B] hover:underline">
           Learn: secure reset
         </Link>

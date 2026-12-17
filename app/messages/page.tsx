@@ -62,9 +62,9 @@ export default function MessagesPage() {
 
   if (authReady && !user) {
     return (
-      <div className="mx-auto max-w-lg rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+      <div className="mx-auto max-w-lg rounded-2xl border border-border bg-surface p-8 text-center shadow-sm">
         <h1 className="text-xl font-bold">Messages</h1>
-        <p className="mt-2 text-sm text-slate-600">
+        <p className="mt-2 text-sm text-muted">
           <Link href="/login" className="font-medium text-[#18453B] hover:underline">
             Log in
           </Link>{' '}
@@ -78,12 +78,12 @@ export default function MessagesPage() {
     <div className="mx-auto max-w-xl space-y-4">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Messages</h1>
-        <p className="text-sm text-slate-500">1:1 DMs · refresh to poll (no realtime push)</p>
+        <p className="text-sm text-muted">1:1 DMs · refresh to poll (no realtime push)</p>
       </div>
 
       <form
         onSubmit={startChat}
-        className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm"
+        className="flex flex-wrap gap-2 rounded-2xl border border-border bg-surface p-3 shadow-sm"
         data-testid="start-dm-form"
       >
         <input
@@ -91,7 +91,7 @@ export default function MessagesPage() {
           value={username}
           onChange={(e) => setUsername(e.target.value)}
           placeholder="Username to message"
-          className="min-w-[12rem] flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-[#18453B]"
+          className="min-w-[12rem] flex-1 rounded-xl border border-border px-3 py-2 text-sm outline-none focus:border-brand"
           data-testid="start-dm-username"
         />
         <button
@@ -110,10 +110,10 @@ export default function MessagesPage() {
       )}
 
       {items === null ? (
-        <div className="h-40 animate-pulse rounded-2xl bg-slate-200/70" />
+        <div className="h-40 animate-pulse rounded-2xl bg-surface-muted" />
       ) : items.length === 0 ? (
         <p
-          className="rounded-2xl border border-dashed border-slate-300 p-8 text-center text-slate-500"
+          className="rounded-2xl border border-dashed border-border p-8 text-center text-muted"
           data-testid="messages-empty"
         >
           No conversations yet. Start one with a username above.
@@ -125,14 +125,14 @@ export default function MessagesPage() {
               <Link
                 href={'/messages/' + c.id}
                 data-testid="conversation-row"
-                className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm transition hover:border-slate-300"
+                className="flex items-start gap-3 rounded-2xl border border-border bg-surface p-3 shadow-sm transition hover:border-border"
               >
                 <Avatar user={c.other_user} size={44} />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-baseline justify-between gap-2">
                     <p className="truncate font-semibold">
                       {c.other_user.display_name}{' '}
-                      <span className="font-normal text-slate-500">@{c.other_user.username}</span>
+                      <span className="font-normal text-muted">@{c.other_user.username}</span>
                     </p>
                     {c.unread_count > 0 && (
                       <span className="shrink-0 rounded-md bg-rose-600 px-1.5 text-[10px] font-bold text-white">
@@ -140,10 +140,10 @@ export default function MessagesPage() {
                       </span>
                     )}
                   </div>
-                  <p className="mt-0.5 truncate text-sm text-slate-600">
+                  <p className="mt-0.5 truncate text-sm text-muted">
                     {c.last_body ?? 'No messages yet'}
                   </p>
-                  <p className="mt-0.5 text-[11px] text-slate-400">
+                  <p className="mt-0.5 text-[11px] text-muted">
                     conversations.id={c.id}
                     {c.last_created_at ? ' · ' + new Date(c.last_created_at).toLocaleString() : ''}
                   </p>

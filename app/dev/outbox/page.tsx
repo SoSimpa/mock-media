@@ -43,7 +43,7 @@ export default function DevOutboxPage() {
   return (
     <div className="mx-auto max-w-3xl">
       <h1 className="text-2xl font-bold tracking-tight">Dev email outbox</h1>
-      <p className="mt-1 text-sm text-slate-500">
+      <p className="mt-1 text-sm text-muted">
         No real SMTP — messages land in <code>email_outbox</code>. Available when{' '}
         <code>NODE_ENV !== &quot;production&quot;</code> or <code>DEBUG_ENDPOINTS=1</code>.
       </p>
@@ -51,10 +51,10 @@ export default function DevOutboxPage() {
         <button type="button" onClick={() => void load()} className="font-medium text-[#18453B] underline">
           Refresh
         </button>
-        <Link href="/forgot-password" className="text-slate-600 underline">
+        <Link href="/forgot-password" className="text-muted underline">
           Forgot password
         </Link>
-        <Link href="/forgot-username" className="text-slate-600 underline">
+        <Link href="/forgot-username" className="text-muted underline">
           Forgot username
         </Link>
       </div>
@@ -65,21 +65,21 @@ export default function DevOutboxPage() {
       )}
       <ul className="mt-6 space-y-4" data-testid="outbox-list">
         {messages.length === 0 && !error && (
-          <li className="text-sm text-slate-500">No messages yet.</li>
+          <li className="text-sm text-muted">No messages yet.</li>
         )}
         {messages.map((m) => (
           <li
             key={m.id}
             data-testid="outbox-message"
-            className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900"
+            className="rounded-2xl border border-border bg-surface p-4"
           >
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">{m.kind}</span>
-              <time className="text-xs text-slate-400">{m.created_at}</time>
+              <span className="text-xs font-semibold uppercase tracking-wide text-muted">{m.kind}</span>
+              <time className="text-xs text-muted">{m.created_at}</time>
             </div>
             <div className="mt-1 text-sm font-medium">To: {m.to_email}</div>
-            <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">{m.subject}</div>
-            <pre className="mt-3 whitespace-pre-wrap break-all rounded-lg bg-slate-50 p-3 font-mono text-xs dark:bg-slate-950">
+            <div className="text-sm font-semibold text-foreground">{m.subject}</div>
+            <pre className="mt-3 whitespace-pre-wrap break-all rounded-lg bg-surface-muted p-3 font-mono text-xs">
               {m.body}
             </pre>
           </li>

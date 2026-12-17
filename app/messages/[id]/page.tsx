@@ -82,7 +82,7 @@ export default function ConversationPage({ params }: { params: Promise<{ id: str
 
   if (authReady && !user) {
     return (
-      <div className="mx-auto max-w-lg rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+      <div className="mx-auto max-w-lg rounded-2xl border border-border bg-surface p-8 text-center shadow-sm">
         <h1 className="text-xl font-bold">Messages</h1>
         <Link href="/login" className="mt-3 inline-block text-sm text-[#18453B] hover:underline">
           Log in
@@ -93,7 +93,7 @@ export default function ConversationPage({ params }: { params: Promise<{ id: str
 
   if (notFound) {
     return (
-      <div className="mx-auto max-w-lg rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+      <div className="mx-auto max-w-lg rounded-2xl border border-border bg-surface p-8 text-center shadow-sm">
         <h1 className="text-xl font-bold">Conversation not found</h1>
         <Link href="/messages" className="mt-3 inline-block text-sm text-[#18453B] hover:underline">
           Back to messages
@@ -112,18 +112,18 @@ export default function ConversationPage({ params }: { params: Promise<{ id: str
           {other && (
             <h1 className="mt-1 text-xl font-bold" data-testid="dm-header">
               {other.display_name}{' '}
-              <Link href={'/profile/' + other.username} className="text-base font-normal text-slate-500 hover:underline">
+              <Link href={'/profile/' + other.username} className="text-base font-normal text-muted hover:underline">
                 @{other.username}
               </Link>
             </h1>
           )}
-          <p className="text-xs text-slate-500">Refresh to poll for new messages</p>
+          <p className="text-xs text-muted">Refresh to poll for new messages</p>
         </div>
         <button
           type="button"
           data-testid="dm-refresh"
           onClick={() => void refresh()}
-          className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium hover:bg-slate-50"
+          className="rounded-full border border-border bg-surface px-3 py-1.5 text-sm font-medium hover:bg-surface-muted"
         >
           Refresh
         </button>
@@ -136,13 +136,13 @@ export default function ConversationPage({ params }: { params: Promise<{ id: str
       )}
 
       <div
-        className="min-h-[16rem] space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+        className="min-h-[16rem] space-y-3 rounded-2xl border border-border bg-surface p-4 shadow-sm"
         data-testid="dm-thread"
       >
         {messages === null ? (
-          <div className="h-24 animate-pulse rounded-xl bg-slate-100" />
+          <div className="h-24 animate-pulse rounded-xl bg-surface-muted" />
         ) : messages.length === 0 ? (
-          <p className="py-8 text-center text-sm text-slate-500">Say hello — this thread is empty.</p>
+          <p className="py-8 text-center text-sm text-muted">Say hello — this thread is empty.</p>
         ) : (
           messages.map((m) => {
             const mine = user && m.sender_id === user.id
@@ -157,11 +157,11 @@ export default function ConversationPage({ params }: { params: Promise<{ id: str
                 <div
                   className={
                     'max-w-[80%] rounded-2xl px-3 py-2 text-sm ' +
-                    (mine ? 'bg-[#18453B] text-white' : 'bg-slate-100 text-slate-900')
+                    (mine ? 'bg-[#18453B] text-white' : 'bg-surface-muted text-foreground')
                   }
                 >
                   <p className="whitespace-pre-wrap break-words">{m.body}</p>
-                  <p className={'mt-1 text-[10px] ' + (mine ? 'text-white/70' : 'text-slate-500')}>
+                  <p className={'mt-1 text-[10px] ' + (mine ? 'text-white/70' : 'text-muted')}>
                     {new Date(m.created_at).toLocaleString()}
                     {m.read_at ? ' · read' : ''}
                   </p>
@@ -179,7 +179,7 @@ export default function ConversationPage({ params }: { params: Promise<{ id: str
           onChange={(e) => setBody(e.target.value)}
           maxLength={2000}
           placeholder="Write a message…"
-          className="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-[#18453B]"
+          className="flex-1 rounded-xl border border-border px-3 py-2 text-sm outline-none focus:border-brand"
         />
         <button
           type="submit"

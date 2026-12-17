@@ -3,27 +3,54 @@
 /* Class-based dark mode (html.dark), not only prefers-color-scheme. */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/*
+ * Theme tokens — prefer these over hardcoded bg-white / text-slate-*.
+ * Surfaces, text, and borders follow --surface / --foreground / --border
+ * so dark + high-contrast stay readable without per-component dark: pairs.
+ */
 :root {
   --background: #f8fafc;
   --foreground: #0f172a;
   --brand: #18453b;
+  --brand-foreground: #ffffff;
   --surface: #ffffff;
+  --surface-muted: #f1f5f9;
   --border: #e2e8f0;
   --muted: #64748b;
+  --ring: #18453b;
+  --danger: #e11d48;
+  --danger-foreground: #ffffff;
+  --danger-muted: #ffe4e6;
 }
 
 .dark {
   --background: #0b1220;
   --foreground: #e2e8f0;
   --brand: #34d399;
+  --brand-foreground: #042f2e;
   --surface: #111827;
-  --border: #1f2937;
+  --surface-muted: #0f172a;
+  --border: #334155;
   --muted: #94a3b8;
+  --ring: #34d399;
+  --danger: #fb7185;
+  --danger-foreground: #1f0410;
+  --danger-muted: #4c0519;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-border: var(--border);
+  --color-muted: var(--muted);
+  --color-ring: var(--ring);
+  --color-danger: var(--danger);
+  --color-danger-foreground: var(--danger-foreground);
+  --color-danger-muted: var(--danger-muted);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
@@ -60,23 +87,38 @@ html.high-contrast {
   --background: #ffffff;
   --foreground: #000000;
   --brand: #003d2e;
+  --brand-foreground: #ffffff;
   --surface: #ffffff;
+  --surface-muted: #f0f0f0;
   --border: #000000;
   --muted: #222222;
+  --ring: #000000;
+  --danger: #9f1239;
+  --danger-foreground: #ffffff;
+  --danger-muted: #fecdd3;
 }
 html.high-contrast.dark {
   --background: #000000;
   --foreground: #ffffff;
   --brand: #5eead4;
-  --surface: #000000;
+  --brand-foreground: #000000;
+  --surface: #0a0a0a;
+  --surface-muted: #171717;
   --border: #ffffff;
   --muted: #dddddd;
+  --ring: #ffffff;
+  --danger: #fda4af;
+  --danger-foreground: #000000;
+  --danger-muted: #4c0519;
 }
 html.high-contrast body {
   font-weight: 500;
 }
 html.high-contrast a {
   text-decoration: underline;
+}
+html.high-contrast {
+  --tw-border-opacity: 1;
 }
 
 code {
@@ -116,4 +158,8 @@ body::before {
     radial-gradient(1000px 500px at 0% 0%, color-mix(in oklab, #18453b 35%, transparent), transparent 55%),
     radial-gradient(800px 480px at 100% 10%, color-mix(in oklab, #0f766e 20%, transparent), transparent 50%),
     var(--background);
+}
+
+html.high-contrast body::before {
+  background: var(--background);
 }

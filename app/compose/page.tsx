@@ -57,7 +57,7 @@ function ComposeInner() {
     <div className="mx-auto max-w-2xl space-y-4">
       <h1 className="text-2xl font-bold tracking-tight">{activeQuote ? 'Quote post' : 'New post'}</h1>
       {authReady && !user ? (
-        <p className="rounded-2xl border border-slate-200 bg-white p-6 text-sm shadow-sm">
+        <p className="rounded-2xl border border-border bg-surface p-6 text-sm shadow-sm">
           <Link href="/login" className="font-medium text-[#18453B] hover:underline">
             Log in
           </Link>{' '}
@@ -83,7 +83,7 @@ function ComposeInner() {
 
 export default function ComposePage() {
   return (
-    <Suspense fallback={<div className="mx-auto max-w-2xl h-40 animate-pulse rounded-2xl bg-slate-200/70" />}>
+    <Suspense fallback={<div className="mx-auto max-w-2xl h-40 animate-pulse rounded-2xl bg-surface-muted" />}>
       <ComposeInner />
     </Suspense>
   )

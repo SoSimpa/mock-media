@@ -56,7 +56,7 @@ export function FollowListPage({
 
   if (missing) {
     return (
-      <div className="mx-auto max-w-lg rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+      <div className="mx-auto max-w-lg rounded-2xl border border-border bg-surface p-8 text-center shadow-sm">
         <h1 className="text-xl font-bold">@{username} not found</h1>
         <Link href="/feed" className="mt-3 inline-block text-sm text-[#18453B] hover:underline">
           Back to feed
@@ -78,15 +78,15 @@ export function FollowListPage({
         </h1>
       </div>
       {busy ? (
-        <p className="text-sm text-slate-500">Loading…</p>
+        <p className="text-sm text-muted">Loading…</p>
       ) : users.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-slate-300 p-8 text-center text-slate-500" data-testid="follow-list-empty">
+        <p className="rounded-2xl border border-dashed border-border p-8 text-center text-muted" data-testid="follow-list-empty">
           No {mode} yet.
         </p>
       ) : (
         <ul className="space-y-2" data-testid="follow-list">
           {users.map((u) => (
-            <li key={u.id} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+            <li key={u.id} className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-3 shadow-sm">
               <Link href={'/profile/' + u.username}>
                 <Avatar user={u} size={44} />
               </Link>
@@ -94,7 +94,7 @@ export function FollowListPage({
                 <Link href={'/profile/' + u.username} className="font-medium hover:underline">
                   {u.display_name}
                 </Link>
-                <div className="text-xs text-slate-500">@{u.username}</div>
+                <div className="text-xs text-muted">@{u.username}</div>
               </div>
               {user && user.id !== u.id && (
                 <button
@@ -103,7 +103,7 @@ export function FollowListPage({
                   onClick={() => toggleFollow(u)}
                   className={
                     'rounded-full px-3 py-1 text-xs font-semibold ' +
-                    (u.is_following ? 'border border-slate-200' : 'bg-slate-900 text-white')
+                    (u.is_following ? 'border border-border text-foreground' : 'bg-foreground text-background')
                   }
                 >
                   {u.is_following ? 'Following' : 'Follow'}

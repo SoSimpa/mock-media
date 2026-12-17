@@ -144,7 +144,7 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
 
   if (notFound) {
     return (
-      <div className="mx-auto max-w-lg rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+      <div className="mx-auto max-w-lg rounded-2xl border border-border bg-surface p-8 text-center shadow-sm">
         <h1 className="text-xl font-bold">@{username} not found</h1>
         <Link href="/feed" className="mt-3 inline-block text-sm text-[#18453B] hover:underline">Back to feed</Link>
       </div>
@@ -154,9 +154,9 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       {!profile ? (
-        <div className="h-48 animate-pulse rounded-2xl bg-slate-200/70" />
+        <div className="h-48 animate-pulse rounded-2xl bg-surface-muted" />
       ) : (
-        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" data-testid="profile-header">
+        <section className="overflow-hidden rounded-2xl border border-border bg-surface shadow-sm" data-testid="profile-header">
           <div className="h-24 bg-gradient-to-r from-[#18453B] to-emerald-600" />
           <div className="px-5 pb-5">
             <div className="-mt-10 flex flex-wrap items-end justify-between gap-2">
@@ -169,7 +169,7 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
                       data-testid="message-button"
                       disabled={modBusy}
                       onClick={() => void startDm()}
-                      className="rounded-full border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                      className="rounded-full border border-border px-3 py-1.5 text-sm font-semibold text-foreground hover:bg-surface-muted disabled:opacity-40"
                     >
                       Message
                     </button>
@@ -183,8 +183,8 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
                       className={
                         'rounded-full px-4 py-1.5 text-sm font-semibold disabled:opacity-40 ' +
                         (profile.is_following
-                          ? 'border border-slate-300 text-slate-700 hover:border-rose-300 hover:text-rose-600'
-                          : 'bg-slate-900 text-white hover:bg-slate-700')
+                          ? 'border border-border text-foreground hover:border-rose-300 hover:text-rose-600'
+                          : 'bg-foreground text-background hover:opacity-90')
                       }
                     >
                       {profile.is_following ? 'Following' : 'Follow'}
@@ -194,7 +194,7 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
               )}
               {profile.is_me && (
                 <div className="flex items-center gap-2">
-                  <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">This is you</span>
+                  <span className="rounded-full bg-surface-muted px-3 py-1 text-xs font-medium text-muted">This is you</span>
                   <button
                     type="button"
                     data-testid="edit-profile-button"
@@ -205,7 +205,7 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
                       setEditError(null)
                       setEditing((v) => !v)
                     }}
-                    className="rounded-full border border-slate-300 px-4 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                    className="rounded-full border border-border px-4 py-1.5 text-sm font-semibold text-foreground hover:bg-surface-muted"
                   >
                     {editing ? 'Cancel' : 'Edit profile'}
                   </button>
@@ -219,7 +219,7 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
                   data-testid="mute-button"
                   disabled={modBusy || profile.is_blocked_by_me}
                   onClick={() => void toggleMute()}
-                  className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40"
+                  className="rounded-lg border border-border px-2.5 py-1 text-xs font-medium text-muted hover:bg-surface-muted disabled:opacity-40"
                 >
                   {profile.is_muted_by_me ? 'Unmute' : 'Mute'}
                 </button>
@@ -228,18 +228,18 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
                   data-testid="block-button"
                   disabled={modBusy}
                   onClick={() => void toggleBlock()}
-                  className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-40"
+                  className="rounded-lg border border-border px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-40"
                 >
                   {profile.is_blocked_by_me ? 'Unblock' : 'Block'}
                 </button>
                 {profile.is_blocked_by_me && (
-                  <span className="text-xs text-slate-500">You blocked this account</span>
+                  <span className="text-xs text-muted">You blocked this account</span>
                 )}
                 {profile.has_blocked_me && !profile.is_blocked_by_me && (
-                  <span className="text-xs text-slate-500">This account blocked you</span>
+                  <span className="text-xs text-muted">This account blocked you</span>
                 )}
                 {profile.is_muted_by_me && !profile.is_blocked_by_me && (
-                  <span className="text-xs text-slate-500">Muted in your feed</span>
+                  <span className="text-xs text-muted">Muted in your feed</span>
                 )}
                 {modError && (
                   <p role="alert" className="w-full text-xs text-rose-600">
@@ -251,42 +251,42 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
             {editing && profile.is_me ? (
               <form onSubmit={saveProfile} className="mt-4 space-y-3" data-testid="edit-profile-form">
                 <label className="block text-sm">
-                  <span className="font-medium text-slate-700">Display name</span>
+                  <span className="font-medium text-foreground">Display name</span>
                   <input
                     name="display_name"
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
                     maxLength={50}
                     required
-                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-[#18453B]"
+                    className="mt-1 w-full rounded-xl border border-border px-3 py-2 text-sm outline-none focus:border-brand"
                   />
                 </label>
                 <label className="block text-sm">
-                  <span className="font-medium text-slate-700">Bio</span>
+                  <span className="font-medium text-foreground">Bio</span>
                   <textarea
                     name="bio"
                     value={bio}
                     onChange={(e) => setBio(e.target.value)}
                     maxLength={280}
                     rows={3}
-                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-[#18453B]"
+                    className="mt-1 w-full rounded-xl border border-border px-3 py-2 text-sm outline-none focus:border-brand"
                   />
                 </label>
                 <label className="block text-sm">
-                  <span className="font-medium text-slate-700">Avatar URL</span>
+                  <span className="font-medium text-foreground">Avatar URL</span>
                   <input
                     name="avatar_url"
                     value={avatarUrl}
                     onChange={(e) => setAvatarUrl(e.target.value)}
                     placeholder="https://… or /api/media/…"
-                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-[#18453B]"
+                    className="mt-1 w-full rounded-xl border border-border px-3 py-2 text-sm outline-none focus:border-brand"
                   />
-                  <span className="mt-1 block text-xs text-slate-500">
+                  <span className="mt-1 block text-xs text-muted">
                     http(s) URL, site-relative path, or upload a local image below.
                   </span>
                 </label>
                 <label className="block text-sm">
-                  <span className="font-medium text-slate-700">Upload avatar</span>
+                  <span className="font-medium text-foreground">Upload avatar</span>
                   <input
                     type="file"
                     name="avatar_file"
@@ -330,28 +330,28 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
             ) : (
               <>
                 <h1 className="mt-3 text-xl font-bold">{profile.user.display_name}</h1>
-                <div className="text-sm text-slate-500">@{profile.user.username}</div>
+                <div className="text-sm text-muted">@{profile.user.username}</div>
                 {profile.user.bio && <p className="mt-2 text-[15px]">{profile.user.bio}</p>}
-                <div className="mt-2 flex items-center gap-1.5 text-xs text-slate-500">
+                <div className="mt-2 flex items-center gap-1.5 text-xs text-muted">
                   <CalendarDays size={14} /> Joined {new Date(profile.user.created_at).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'America/Detroit' })}
                 </div>
               </>
             )}
             <div className="mt-3 flex gap-5 text-sm">
-              <span><b>{profile.post_count}</b> <span className="text-slate-500">posts</span></span>
+              <span><b>{profile.post_count}</b> <span className="text-muted">posts</span></span>
               <Link
                 href={'/profile/' + profile.user.username + '/following'}
                 className="hover:underline"
                 data-testid="following-count-link"
               >
-                <b>{profile.following_count}</b> <span className="text-slate-500">following</span>
+                <b>{profile.following_count}</b> <span className="text-muted">following</span>
               </Link>
               <Link
                 href={'/profile/' + profile.user.username + '/followers'}
                 className="hover:underline"
                 data-testid="followers-count-link"
               >
-                <b>{profile.follower_count}</b> <span className="text-slate-500">followers</span>
+                <b>{profile.follower_count}</b> <span className="text-muted">followers</span>
               </Link>
             </div>
           </div>
@@ -370,7 +370,7 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
         />
       ))}
       {profile && posts.length === 0 && (
-        <p className="rounded-2xl border border-dashed border-slate-300 p-8 text-center text-slate-500">
+        <p className="rounded-2xl border border-dashed border-border p-8 text-center text-muted">
           {profile.is_blocked_by_me || profile.has_blocked_me
             ? 'Posts are hidden while a block exists between these accounts.'
             : 'No posts yet.'}

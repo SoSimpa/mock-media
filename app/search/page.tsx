@@ -99,7 +99,7 @@ function SearchInner({ initialQ }: { initialQ: string }) {
     <div className="mx-auto max-w-3xl space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Search</h1>
-        <p className="text-sm text-slate-500">SQLite FTS5 over users, posts, and hashtags. Under the Hood shows the MATCH query.</p>
+        <p className="text-sm text-muted">SQLite FTS5 over users, posts, and hashtags. Under the Hood shows the MATCH query.</p>
       </div>
 
       <form onSubmit={onSubmit} className="flex gap-2" data-testid="search-form">
@@ -108,7 +108,7 @@ function SearchInner({ initialQ }: { initialQ: string }) {
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search users, posts, #hashtags…"
-          className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm shadow-sm outline-none focus:border-[#18453B]"
+          className="min-w-0 flex-1 rounded-xl border border-border bg-surface px-4 py-2.5 text-sm shadow-sm outline-none focus:border-brand"
           data-testid="search-input"
         />
         <button
@@ -121,7 +121,7 @@ function SearchInner({ initialQ }: { initialQ: string }) {
       </form>
 
       {ftsQuery && (
-        <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-600" data-testid="fts-query">
+        <p className="rounded-xl border border-border bg-surface-muted px-3 py-2 font-mono text-xs text-muted" data-testid="fts-query">
           FTS: {ftsQuery}
         </p>
       )}
@@ -132,17 +132,17 @@ function SearchInner({ initialQ }: { initialQ: string }) {
         </p>
       )}
 
-      {busy && <p className="text-sm text-slate-500">Searching…</p>}
+      {busy && <p className="text-sm text-muted">Searching…</p>}
 
       {!submitted.trim() ? (
         <section className="space-y-3">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Trending hashtags</h2>
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Trending hashtags</h2>
           <ul className="flex flex-wrap gap-2" data-testid="search-trending">
             {trending.map((h) => (
               <li key={h.id}>
                 <Link
                   href={'/tags/' + encodeURIComponent(h.tag)}
-                  className="inline-block rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-[#18453B] hover:bg-slate-50"
+                  className="inline-block rounded-full border border-border bg-surface px-3 py-1.5 text-sm font-medium text-[#18453B] hover:bg-surface-muted"
                 >
                   #{h.tag} · {h.post_count}
                 </Link>
@@ -153,13 +153,13 @@ function SearchInner({ initialQ }: { initialQ: string }) {
       ) : (
         <>
           <section className="space-y-3" data-testid="search-users">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">People ({users.length})</h2>
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">People ({users.length})</h2>
             {users.length === 0 ? (
-              <p className="text-sm text-slate-500">No users matched.</p>
+              <p className="text-sm text-muted">No users matched.</p>
             ) : (
               <ul className="space-y-2">
                 {users.map((u) => (
-                  <li key={u.id} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+                  <li key={u.id} className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-3 shadow-sm">
                     <Link href={'/profile/' + u.username}>
                       <Avatar user={u} size={40} />
                     </Link>
@@ -167,7 +167,7 @@ function SearchInner({ initialQ }: { initialQ: string }) {
                       <Link href={'/profile/' + u.username} className="font-medium hover:underline">
                         {u.display_name}
                       </Link>
-                      <div className="text-xs text-slate-500">@{u.username}</div>
+                      <div className="text-xs text-muted">@{u.username}</div>
                     </div>
                     {user && user.id !== u.id && (
                       <button
@@ -175,7 +175,7 @@ function SearchInner({ initialQ }: { initialQ: string }) {
                         onClick={() => toggleFollow(u)}
                         className={
                           'rounded-full px-3 py-1 text-xs font-semibold ' +
-                          (u.is_following ? 'border border-slate-200' : 'bg-slate-900 text-white')
+                          (u.is_following ? 'border border-border text-foreground' : 'bg-foreground text-background')
                         }
                       >
                         {u.is_following ? 'Following' : 'Follow'}
@@ -188,17 +188,17 @@ function SearchInner({ initialQ }: { initialQ: string }) {
           </section>
 
           <section className="space-y-3" data-testid="search-hashtags">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Hashtags ({hashtags.length})</h2>
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Hashtags ({hashtags.length})</h2>
             {hashtags.length === 0 ? (
-              <p className="text-sm text-slate-500">No hashtags matched.</p>
+              <p className="text-sm text-muted">No hashtags matched.</p>
             ) : (
               <ul className="flex flex-wrap gap-2">
                 {hashtags.map((h) => (
-                  <li key={h.id} className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm">
+                  <li key={h.id} className="rounded-full border border-border bg-surface px-3 py-1.5 text-sm">
                     <Link href={'/tags/' + encodeURIComponent(h.tag)} className="font-medium text-[#18453B] hover:underline">
                       #{h.tag}
                     </Link>
-                    <span className="ml-2 text-xs text-slate-500">{h.post_count} posts</span>
+                    <span className="ml-2 text-xs text-muted">{h.post_count} posts</span>
                   </li>
                 ))}
               </ul>
@@ -206,9 +206,9 @@ function SearchInner({ initialQ }: { initialQ: string }) {
           </section>
 
           <section className="space-y-3" data-testid="search-posts">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Posts ({posts.length})</h2>
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Posts ({posts.length})</h2>
             {posts.length === 0 ? (
-              <p className="text-sm text-slate-500">No posts matched.</p>
+              <p className="text-sm text-muted">No posts matched.</p>
             ) : (
               posts.map((p) => <PostCard key={p.id} post={p} />)
             )}
@@ -227,7 +227,7 @@ function SearchParamsGate() {
 
 export default function SearchPage() {
   return (
-    <Suspense fallback={<div className="mx-auto max-w-3xl p-8 text-sm text-slate-500">Loading search…</div>}>
+    <Suspense fallback={<div className="mx-auto max-w-3xl p-8 text-sm text-muted">Loading search…</div>}>
       <SearchParamsGate />
     </Suspense>
   )
