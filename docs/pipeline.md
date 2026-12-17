@@ -1,6 +1,6 @@
-# Python data pipeline + Dagster (PR B)
+# Python data pipeline + Dagster
 
-Local SQLite rollups and the analytics warehouse are driven from the **`pipeline/`** Python package. **Dagster** orchestrates the asset graph (views ETL → DQ checks → dbt → interest ETL → Parquet). Docker Compose / CI gates land in **PR C**.
+Local SQLite rollups and the analytics warehouse are driven from the **`pipeline/`** Python package. **Dagster** orchestrates the asset graph (views ETL → DQ checks → dbt → interest ETL → Parquet). **Docker Compose** + **GitHub Actions** gates: see [`compose.md`](compose.md) and `.github/workflows/ci.yml`.
 
 ## Layout
 
@@ -76,6 +76,14 @@ Parity tests: `pipeline/tests/test_parity_ts_python.py`. Dagster graph tests: `p
 See [`docs/warehouse.md`](warehouse.md). Flow: attach SQLite → dbt staging/marts → tests → Parquet export. Prefer the Dagster graph for the full path; `npm run warehouse:build` still runs dbt + Parquet in one CLI.
 
 Incremental facts (`fact_post_views`, `fact_engagement`) use DuckDB `delete+insert` (not `merge`). Optional `--partition-date=YYYY-MM-DD` / Dagster partition key rebuilds one day; default CLI incremental uses watermarks. **`--full-refresh` only** with `npm run warehouse:build -- --full-rebuild` or Dagster op config `full_refresh`.
+
+## Docker Compose + CI
+
+```bash
+docker compose up --build   # web :3000 · Dagster :3001 · shared SQLite/warehouse volumes
+```
+
+Seeding and volume details: [`compose.md`](compose.md). CI (`.github/workflows/ci.yml`) runs Node lint/tsc/unit + Playwright smoke/mobile-critical, plus Python ruff/pytest (parity + Dagster defs), synthetic seed, DQ, and dbt build.
 
 ## Never commit
 

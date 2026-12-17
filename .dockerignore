@@ -1,0 +1,53 @@
+# Dependencies & build
+node_modules
+.next
+out
+build
+coverage
+*.tsbuildinfo
+
+# Local secrets / env
+.env
+.env.*
+!.env.example
+
+# Runtime data (compose mounts volumes instead)
+data
+*.db
+*.db-wal
+*.db-shm
+uploads/*
+!uploads/.gitkeep
+warehouse/out
+warehouse/*.duckdb
+warehouse/*.duckdb.wal
+warehouse/**/*.parquet
+warehouse/_meta.json
+
+# Python / dbt artifacts
+pipeline/.venv
+pipeline/.dagster_home
+pipeline/logs
+pipeline/**/__pycache__
+pipeline/.pytest_cache
+pipeline/.ruff_cache
+pipeline/*.egg-info
+dbt/target
+dbt/logs
+dbt/dbt_packages
+.venv
+**/.ipynb_checkpoints
+dbt/.user.yml
+
+# Tests / IDE / git
+test-results
+playwright-report
+.git
+.github
+.cursor
+*.md
+!README.md
+!pipeline/README.md
+!docs/pipeline.md
+!docs/warehouse.md
+AGENTS.md

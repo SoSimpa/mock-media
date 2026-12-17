@@ -139,13 +139,13 @@ export const LESSONS: Lesson[] = [
     summary: "Software-defined assets turn ETL → DQ → dbt → interest → Parquet into a daily partitioned graph you can backfill and schedule.",
     paragraphs: [
       "Without an orchestrator you run scripts by hand and hope order stays correct. Dagster models each step as an asset (or asset check) with explicit dependencies: views_etl, blocking views_dq, dagster-dbt models, interest_etl, then parquet_export. Daily partitions support backfills; a 06:00 America/Detroit schedule and retry policies cover the happy path; a cheap views_lag_sensor can fire when raw events outrun the watermark.",
-      "Run npm run dagster:dev and open http://127.0.0.1:3001 to inspect the asset graph and materialize mock_media_daily. Freshness policies (~36h) flag stale exports in the UI. Compose and CI gates for this stack are reserved for a follow-up PR — see docs/pipeline.md.",
+      "Run npm run dagster:dev and open http://127.0.0.1:3001 to inspect the asset graph and materialize mock_media_daily. Freshness policies (~36h) flag stale exports in the UI. Or bring up the full stack with docker compose up --build (web :3000, Dagster :3001) — see docs/compose.md and docs/pipeline.md. CI runs the same Node + Python/dbt gates on every PR.",
     ],
     tryIt: [
       {
         label: "Pipeline docs (Dagster)",
         href: "/learn/orchestration",
-        note: "Locally: npm run dagster:dev then open the asset graph.",
+        note: "Locally: npm run dagster:dev, or docker compose up --build.",
       },
       { label: "Python + dbt lesson", href: "/learn/python-dbt-pipeline" },
       { label: "Author analytics after a run", href: "/analytics" },

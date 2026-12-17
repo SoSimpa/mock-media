@@ -10,7 +10,7 @@ Repo: https://github.com/SoSimpa/mock-media
 
 ## Requirements
 
-- **Node.js ≥ 20.9** (see `.nvmrc`). With [nvm](https://github.com/nvm-sh/nvm):
+- **Node.js ≥ 22** (see `.nvmrc`; required by `better-sqlite3@13`). With [nvm](https://github.com/nvm-sh/nvm):
 
   ```bash
   nvm install
@@ -62,6 +62,26 @@ npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000).
+
+### Docker Compose (web + Dagster)
+
+```bash
+docker compose up --build
+```
+
+- App: [http://localhost:3000](http://localhost:3000) — schema + demo seed apply on first empty DB
+- Dagster: [http://localhost:3001](http://localhost:3001) — webserver + daemon
+
+Shared volumes hold SQLite (`mm_data`) and warehouse outputs (`mm_warehouse`). Optional synthetic views / ETL after up:
+
+```bash
+docker compose exec web npx tsx scripts/seed-view-events.ts --count=5000
+docker compose exec pipeline mm-etl-views
+docker compose exec pipeline mm-dq-views
+docker compose exec pipeline mm-warehouse --full-rebuild
+```
+
+Details: `docs/compose.md`. Never commit `data/`, `uploads/`, `warehouse/`, `.env*`, `.venv`, or dbt `target/`/`logs/`.
 
 ### Demo logins
 
@@ -123,8 +143,10 @@ npm run pipeline:lint    # ruff
 npm run pipeline:test    # pytest (+ TS parity)
 # After seed + etl:views: npm run warehouse:build  # dbt build + Parquet
 npx playwright install chromium   # once per machine
-npm run test:e2e         # Playwright against next start
+npm run test:e2e         # Playwright against next start (full suite locally)
 ```
+
+**CI** (`.github/workflows/ci.yml`): Node lint · tsc · Vitest · build · Playwright **smoke + mobile-critical** (full e2e is slower — run locally) · Python ruff · pytest (parity + Dagster) · synthetic seed · DQ · dbt build. Deps cached via `actions/setup-node` + `astral-sh/setup-uv`.
 
 ---
 
@@ -165,4 +187,5 @@ Schema highlights for Milestone 2: notifications, FTS5 search, `edited_at`, loca
 | `db/migrations/` | Upgrade scripts from older schemas |
 | `docs/pipeline.md` | Python ETL + dbt + Dagster orchestration |
 | `docs/warehouse.md` | Star schema / Parquet / lineage |
+| `docs/compose.md` | Docker Compose (web + Dagster) + seeding |
 License: [MIT](./LICENSE).
