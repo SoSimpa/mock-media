@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useCallback, useEffect, useState } from 'react'
-import { Bell, Bookmark, Database, Home, LogIn, LogOut, PenSquare, Search, UserPlus, User as UserIcon } from 'lucide-react'
+import { Bell, Bookmark, Database, Home, LogIn, LogOut, Mail, PenSquare, Search, UserPlus, User as UserIcon } from 'lucide-react'
 import { useApp } from './providers'
 import { UnderTheHood } from './under-the-hood'
 import { Avatar } from './ui'
@@ -42,6 +42,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     ...(authReady && user
       ? [{ href: '/notifications', label: 'Alerts', icon: Bell, badge: unread }]
       : []),
+    ...(authReady && user ? [{ href: '/messages', label: 'DMs', icon: Mail }] : []),
     { href: '/compose', label: 'Compose', icon: PenSquare },
     ...(authReady && user ? [{ href: '/bookmarks', label: 'Saved', icon: Bookmark }] : []),
     ...(authReady && user ? [{ href: '/profile/' + user.username, label: 'Profile', icon: UserIcon }] : []),

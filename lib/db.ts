@@ -84,6 +84,24 @@ export function closeDb() {
 const PUBLIC_USER_COLS = "u.id, u.username, u.display_name, u.bio, u.avatar_url, u.created_at";
 
 /**
+ * Hide authors the viewer blocked or who blocked the viewer. No-op when logged out.
+ */
+const HIDE_BLOCKED = [
+  "AND (@viewer IS NULL OR p.author_id NOT IN (",
+  "  SELECT blocked_id FROM blocks WHERE blocker_id = @viewer",
+  "  UNION SELECT blocker_id FROM blocks WHERE blocked_id = @viewer",
+  "))",
+].join("\n  ");
+
+/**
+ * Feed/discovery filter: also hide authors the viewer muted.
+ */
+const HIDE_BLOCKED_OR_MUTED = [
+  HIDE_BLOCKED,
+  "AND (@viewer IS NULL OR p.author_id NOT IN (SELECT muted_id FROM mutes WHERE muter_id = @viewer))",
+].join("\n  ");
+
+/**
  * Columns that turn a posts row p into a PostView (counts + viewer flags).
  * Order is fixed for postRows() raw mapping — keep in sync with that helper.
  */
@@ -108,6 +126,7 @@ export const SQL = {
     "WHERE (p.author_id = @viewer",
     "       OR p.author_id IN (SELECT f.followee_id FROM follows f WHERE f.follower_id = @viewer))",
     "  AND (@cursor_created_at IS NULL OR (p.created_at, p.id) < (@cursor_created_at, @cursor_id))",
+    HIDE_BLOCKED_OR_MUTED,
     "ORDER BY p.created_at DESC, p.id DESC",
     "LIMIT @limit",
   ].join("\n"),
@@ -118,6 +137,7 @@ export const SQL = {
     "FROM posts p",
     "JOIN users u ON u.id = p.author_id",
     "WHERE (@cursor_created_at IS NULL OR (p.created_at, p.id) < (@cursor_created_at, @cursor_id))",
+    HIDE_BLOCKED_OR_MUTED,
     "ORDER BY p.created_at DESC, p.id DESC",
     "LIMIT @limit",
   ].join("\n"),
@@ -141,6 +161,7 @@ export const SQL = {
     "JOIN posts p ON p.id = fts.rowid",
     "JOIN users u ON u.id = p.author_id",
     "WHERE posts_fts MATCH @q",
+    HIDE_BLOCKED_OR_MUTED,
     "ORDER BY rank, p.created_at DESC, p.id DESC",
     "LIMIT @limit",
   ].join("\n"),
@@ -173,6 +194,7 @@ export const SQL = {
     "JOIN hashtags h ON h.id = ph.hashtag_id",
     "WHERE h.tag = @tag",
     "  AND (@cursor_created_at IS NULL OR (p.created_at, p.id) < (@cursor_created_at, @cursor_id))",
+    HIDE_BLOCKED_OR_MUTED,
     "ORDER BY p.created_at DESC, p.id DESC",
     "LIMIT @limit",
   ].join("\n"),
@@ -214,7 +236,10 @@ export const SQL = {
     "  (SELECT COUNT(*) FROM follows f WHERE f.follower_id = u.id) AS following_count,",
     "  (SELECT COUNT(*) FROM posts p WHERE p.author_id = u.id)     AS post_count,",
     "  EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = @viewer AND f.followee_id = u.id) AS is_following,",
-    "  (u.id = @viewer) AS is_me",
+    "  (u.id = @viewer) AS is_me,",
+    "  EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = @viewer AND b.blocked_id = u.id) AS is_blocked_by_me,",
+    "  EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = u.id AND b.blocked_id = @viewer) AS has_blocked_me,",
+    "  EXISTS (SELECT 1 FROM mutes m WHERE m.muter_id = @viewer AND m.muted_id = u.id) AS is_muted_by_me",
     "FROM users u",
     "WHERE u.username = @username",
   ].join("\n"),
@@ -224,6 +249,7 @@ export const SQL = {
     "FROM posts p",
     "JOIN users u ON u.id = p.author_id",
     "WHERE u.username = @username",
+    HIDE_BLOCKED,
     "ORDER BY p.created_at DESC, p.id DESC",
   ].join("\n"),
 
@@ -368,6 +394,85 @@ export const SQL = {
   countCommentsOnPost: "SELECT COUNT(*) AS n FROM comments WHERE post_id = @post_id",
   countRepostsOnPost: "SELECT COUNT(*) AS n FROM reposts WHERE post_id = @post_id",
   countBookmarksOnPost: "SELECT COUNT(*) AS n FROM bookmarks WHERE post_id = @post_id",
+
+  // --- DMs ---
+  conversations: [
+    "SELECT c.id AS conversation_id, c.created_at AS conversation_created_at, c.updated_at,",
+    "  u.id AS other_id, u.username, u.display_name, u.bio, u.avatar_url, u.created_at AS other_created_at,",
+    "  (SELECT m.body FROM messages m WHERE m.conversation_id = c.id",
+    "   ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS last_body,",
+    "  (SELECT m.created_at FROM messages m WHERE m.conversation_id = c.id",
+    "   ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS last_created_at,",
+    "  (SELECT m.sender_id FROM messages m WHERE m.conversation_id = c.id",
+    "   ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS last_sender_id,",
+    "  (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id",
+    "   AND m.sender_id <> @viewer AND m.read_at IS NULL) AS unread_count",
+    "FROM conversations c",
+    "JOIN users u ON u.id = CASE WHEN c.user_a_id = @viewer THEN c.user_b_id ELSE c.user_a_id END",
+    "WHERE c.user_a_id = @viewer OR c.user_b_id = @viewer",
+    "ORDER BY c.updated_at DESC, c.id DESC",
+  ].join("\n"),
+
+  conversationById: [
+    "SELECT c.id, c.user_a_id, c.user_b_id, c.created_at, c.updated_at",
+    "FROM conversations c",
+    "WHERE c.id = @id AND (c.user_a_id = @viewer OR c.user_b_id = @viewer)",
+  ].join("\n"),
+
+  conversationByPair:
+    "SELECT id, user_a_id, user_b_id, created_at, updated_at FROM conversations WHERE user_a_id = @user_a_id AND user_b_id = @user_b_id",
+
+  insertConversation:
+    "INSERT INTO conversations (user_a_id, user_b_id) VALUES (@user_a_id, @user_b_id)",
+
+  touchConversation:
+    "UPDATE conversations SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = @id",
+
+  messages: [
+    "SELECT m.id, m.conversation_id, m.sender_id, m.body, m.read_at, m.created_at,",
+    "  u.id AS author_id, u.username, u.display_name, u.bio, u.avatar_url, u.created_at AS author_created_at",
+    "FROM messages m",
+    "JOIN users u ON u.id = m.sender_id",
+    "WHERE m.conversation_id = @conversation_id",
+    "  AND (@cursor_created_at IS NULL OR (m.created_at, m.id) < (@cursor_created_at, @cursor_id))",
+    "ORDER BY m.created_at DESC, m.id DESC",
+    "LIMIT @limit",
+  ].join("\n"),
+
+  insertMessage:
+    "INSERT INTO messages (conversation_id, sender_id, body) VALUES (@conversation_id, @sender_id, @body)",
+
+  messageById: [
+    "SELECT m.id, m.conversation_id, m.sender_id, m.body, m.read_at, m.created_at,",
+    "  u.id AS author_id, u.username, u.display_name, u.bio, u.avatar_url, u.created_at AS author_created_at",
+    "FROM messages m",
+    "JOIN users u ON u.id = m.sender_id",
+    "WHERE m.id = @id",
+  ].join("\n"),
+
+  markMessagesRead: [
+    "UPDATE messages SET read_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",
+    "WHERE conversation_id = @conversation_id AND sender_id <> @viewer AND read_at IS NULL",
+  ].join(" "),
+
+  // --- Moderation ---
+  blockUser: "INSERT INTO blocks (blocker_id, blocked_id) VALUES (@blocker_id, @blocked_id) ON CONFLICT DO NOTHING",
+  unblockUser: "DELETE FROM blocks WHERE blocker_id = @blocker_id AND blocked_id = @blocked_id",
+  muteUser: "INSERT INTO mutes (muter_id, muted_id) VALUES (@muter_id, @muted_id) ON CONFLICT DO NOTHING",
+  unmuteUser: "DELETE FROM mutes WHERE muter_id = @muter_id AND muted_id = @muted_id",
+  isBlockedEitherWay: [
+    "SELECT 1 AS ok FROM blocks",
+    "WHERE (blocker_id = @a AND blocked_id = @b) OR (blocker_id = @b AND blocked_id = @a)",
+    "LIMIT 1",
+  ].join(" "),
+  insertReport: [
+    "INSERT INTO reports (reporter_id, reported_user_id, post_id, comment_id, reason)",
+    "VALUES (@reporter_id, @reported_user_id, @post_id, @comment_id, @reason)",
+  ].join(" "),
+  unfollowBothWays: [
+    "DELETE FROM follows WHERE",
+    "(follower_id = @a AND followee_id = @b) OR (follower_id = @b AND followee_id = @a)",
+  ].join(" "),
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -431,6 +536,40 @@ export interface ProfileView {
   post_count: number;
   is_following: boolean;
   is_me: boolean;
+  is_blocked_by_me: boolean;
+  has_blocked_me: boolean;
+  is_muted_by_me: boolean;
+}
+
+export interface ConversationView {
+  id: number;
+  created_at: string;
+  updated_at: string;
+  other_user: PublicUser;
+  last_body: string | null;
+  last_created_at: string | null;
+  last_sender_id: number | null;
+  unread_count: number;
+}
+
+export interface MessageView {
+  id: number;
+  conversation_id: number;
+  sender_id: number;
+  body: string;
+  read_at: string | null;
+  created_at: string;
+  sender: PublicUser;
+}
+
+export interface ReportView {
+  id: number;
+  reporter_id: number;
+  reported_user_id: number | null;
+  post_id: number | null;
+  comment_id: number | null;
+  reason: string;
+  created_at: string;
 }
 
 export interface SuggestedUser extends PublicUser {
@@ -685,6 +824,9 @@ export function getProfile(username: string, viewerId: Viewer): { profile: Profi
         post_count: r.post_count as number,
         is_following: Boolean(r.is_following),
         is_me: Boolean(r.is_me),
+        is_blocked_by_me: Boolean(r.is_blocked_by_me),
+        has_blocked_me: Boolean(r.has_blocked_me),
+        is_muted_by_me: Boolean(r.is_muted_by_me),
       }
     : null;
   return {
@@ -1376,10 +1518,17 @@ function followerCount(userId: number) {
   return (getDb().prepare(SQL.followerCount).get({ user_id: userId }) as { follower_count: number }).follower_count;
 }
 
+function isBlockedEitherWay(a: number, b: number): boolean {
+  return Boolean(getDb().prepare(SQL.isBlockedEitherWay).get({ a, b }));
+}
+
 function followTarget(followerId: number, username: string) {
   const target = getUserByUsername(username);
   if (!target) throw new DbError("NOT_FOUND", "User not found");
   if (target.id === followerId) throw new DbError("VALIDATION_ERROR", "You cannot follow yourself", "username");
+  if (isBlockedEitherWay(followerId, target.id)) {
+    throw new DbError("FORBIDDEN", "Cannot follow while a block exists between these accounts");
+  }
   return target;
 }
 
@@ -1935,5 +2084,425 @@ export function usersTableUnavailableTrace(): QueryTrace {
     rows: [],
     note:
       "Set DEBUG_ENDPOINTS=1 in .env.local (never in production) to inspect the full users table, or log in to see your own stored password_hash row.",
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Direct messages (1:1, refresh-based — no realtime)
+// ---------------------------------------------------------------------------
+
+function checkMessageBody(body: unknown): string {
+  if (typeof body !== "string") throw new DbError("VALIDATION_ERROR", "Body must be text", "body");
+  const b = body.trim();
+  if (b.length < 1 || b.length > 2000) {
+    throw new DbError("VALIDATION_ERROR", "Message must be 1-2000 characters", "body");
+  }
+  return b;
+}
+
+function orderedPair(a: number, b: number): { user_a_id: number; user_b_id: number } {
+  return a < b ? { user_a_id: a, user_b_id: b } : { user_a_id: b, user_b_id: a };
+}
+
+function mapMessageRow(r: Record<string, unknown>): MessageView {
+  return {
+    id: r.id as number,
+    conversation_id: r.conversation_id as number,
+    sender_id: r.sender_id as number,
+    body: r.body as string,
+    read_at: (r.read_at as string | null) ?? null,
+    created_at: r.created_at as string,
+    sender: {
+      id: (r.author_id as number) ?? (r.sender_id as number),
+      username: r.username as string,
+      display_name: r.display_name as string,
+      bio: r.bio as string | null,
+      avatar_url: r.avatar_url as string | null,
+      created_at: (r.author_created_at as string) ?? (r.created_at as string),
+    },
+  };
+}
+
+function requireConversationMember(conversationId: number, viewerId: number) {
+  const row = getDb().prepare(SQL.conversationById).get({ id: conversationId, viewer: viewerId }) as
+    | { id: number; user_a_id: number; user_b_id: number; created_at: string; updated_at: string }
+    | undefined;
+  if (!row) throw new DbError("NOT_FOUND", "Conversation not found");
+  return row;
+}
+
+export function listConversations(viewerId: number): { conversations: ConversationView[]; trace: QueryTrace } {
+  const params = { viewer: viewerId };
+  const rows = getDb().prepare(SQL.conversations).all(params) as Record<string, unknown>[];
+  const conversations: ConversationView[] = rows.map((r) => ({
+    id: r.conversation_id as number,
+    created_at: r.conversation_created_at as string,
+    updated_at: r.updated_at as string,
+    other_user: {
+      id: r.other_id as number,
+      username: r.username as string,
+      display_name: r.display_name as string,
+      bio: r.bio as string | null,
+      avatar_url: r.avatar_url as string | null,
+      created_at: r.other_created_at as string,
+    },
+    last_body: (r.last_body as string | null) ?? null,
+    last_created_at: (r.last_created_at as string | null) ?? null,
+    last_sender_id: (r.last_sender_id as number | null) ?? null,
+    unread_count: r.unread_count as number,
+  }));
+  return {
+    conversations,
+    trace: {
+      label: "DM conversations",
+      sql: SQL.conversations,
+      params,
+      columns: rows[0] ? Object.keys(rows[0]) : [],
+      rows,
+      note: "1:1 threads for @viewer. Pair stored with user_a_id < user_b_id. Refresh to see new messages (no websocket).",
+    },
+  };
+}
+
+/** Open or create a 1:1 conversation with username. Blocked pairs are rejected. */
+export function openConversation(
+  viewerId: number,
+  username: string,
+): { conversation: ConversationView; created: boolean; trace: QueryTrace[] } {
+  const target = getUserByUsername(username);
+  if (!target) throw new DbError("NOT_FOUND", "User not found");
+  if (target.id === viewerId) {
+    throw new DbError("VALIDATION_ERROR", "You cannot message yourself", "username");
+  }
+  if (isBlockedEitherWay(viewerId, target.id)) {
+    throw new DbError("FORBIDDEN", "Cannot message while a block exists between these accounts");
+  }
+
+  const pair = orderedPair(viewerId, target.id);
+  const existing = getDb().prepare(SQL.conversationByPair).get(pair) as
+    | { id: number; user_a_id: number; user_b_id: number; created_at: string; updated_at: string }
+    | undefined;
+
+  let conversationId: number;
+  let created = false;
+  const traces: QueryTrace[] = [];
+
+  if (existing) {
+    conversationId = existing.id;
+    traces.push({
+      label: "Find conversation pair",
+      sql: SQL.conversationByPair,
+      params: pair,
+      columns: Object.keys(existing),
+      rows: [existing],
+      note: "Unique index on (user_a_id, user_b_id) with CHECK user_a_id < user_b_id.",
+    });
+  } else {
+    const info = mapConstraintErrors(
+      () => getDb().prepare(SQL.insertConversation).run(pair),
+      "User not found",
+    );
+    conversationId = Number(info.lastInsertRowid);
+    created = true;
+    traces.push({
+      label: "Create conversation",
+      sql: SQL.insertConversation,
+      params: pair,
+      columns: ["user_a_id", "user_b_id", "id", "changes"],
+      rows: [{ ...pair, id: conversationId, changes: info.changes }],
+      note: "INSERT into conversations; unordered pair normalized so smaller id is user_a_id.",
+    });
+  }
+
+  const { conversations, trace } = listConversations(viewerId);
+  const conversation = conversations.find((c) => c.id === conversationId);
+  if (!conversation) {
+    // Fresh empty thread may still appear in the list; synthesize if needed.
+    const row = getDb().prepare(SQL.conversationById).get({ id: conversationId, viewer: viewerId }) as {
+      id: number;
+      created_at: string;
+      updated_at: string;
+    };
+    traces.push(trace);
+    return {
+      conversation: {
+        id: row.id,
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+        other_user: {
+          id: target.id,
+          username: target.username,
+          display_name: target.display_name,
+          bio: target.bio,
+          avatar_url: target.avatar_url,
+          created_at: target.created_at,
+        },
+        last_body: null,
+        last_created_at: null,
+        last_sender_id: null,
+        unread_count: 0,
+      },
+      created,
+      trace: traces,
+    };
+  }
+  traces.push({ ...trace, label: "Conversations after open" });
+  return { conversation, created, trace: traces };
+}
+
+export function getMessages(
+  viewerId: number,
+  conversationId: number,
+  opts: { limit?: number; cursor?: FeedCursor | null; mark_read?: boolean } = {},
+): { messages: MessageView[]; next_cursor: string | null; marked_read: number; trace: QueryTrace[] } {
+  requireConversationMember(conversationId, viewerId);
+  const limit = clampLimit(opts.limit);
+  const params = {
+    conversation_id: conversationId,
+    limit: limit + 1,
+    cursor_created_at: opts.cursor?.created_at ?? null,
+    cursor_id: opts.cursor?.id ?? null,
+  };
+  const rows = getDb().prepare(SQL.messages).all(params) as Record<string, unknown>[];
+  const hasMore = rows.length > limit;
+  const pageRows = rows.slice(0, limit);
+  const messages = pageRows.map(mapMessageRow);
+  // Chronological for UI (query is newest-first for keyset).
+  messages.reverse();
+
+  let next_cursor: string | null = null;
+  if (hasMore && pageRows.length > 0) {
+    const oldest = pageRows[pageRows.length - 1]!;
+    next_cursor = encodeFeedCursor({
+      created_at: oldest.created_at as string,
+      id: oldest.id as number,
+    });
+  }
+
+  const traces: QueryTrace[] = [
+    {
+      label: "Messages in conversation #" + conversationId,
+      sql: SQL.messages,
+      params,
+      columns: pageRows[0] ? Object.keys(pageRows[0]) : [],
+      rows: pageRows,
+      note: "Keyset on (created_at, id) DESC then reversed for chronological UI. Refresh to poll — no realtime.",
+    },
+  ];
+
+  let marked_read = 0;
+  if (opts.mark_read !== false) {
+    const info = getDb().prepare(SQL.markMessagesRead).run({
+      conversation_id: conversationId,
+      viewer: viewerId,
+    });
+    marked_read = info.changes;
+    traces.push({
+      label: "Mark inbound messages read",
+      sql: SQL.markMessagesRead,
+      params: { conversation_id: conversationId, viewer: viewerId },
+      columns: ["changes"],
+      rows: [{ changes: marked_read }],
+      note: "Sets read_at on messages from the other participant that were still unread.",
+    });
+  }
+
+  return { messages, next_cursor, marked_read, trace: traces };
+}
+
+export function sendMessage(
+  viewerId: number,
+  conversationId: number,
+  body: string,
+): { message: MessageView; trace: QueryTrace[] } {
+  const conv = requireConversationMember(conversationId, viewerId);
+  const otherId = conv.user_a_id === viewerId ? conv.user_b_id : conv.user_a_id;
+  if (isBlockedEitherWay(viewerId, otherId)) {
+    throw new DbError("FORBIDDEN", "Cannot message while a block exists between these accounts");
+  }
+  const text = checkMessageBody(body);
+  const insertParams = { conversation_id: conversationId, sender_id: viewerId, body: text };
+  const info = mapConstraintErrors(
+    () => getDb().prepare(SQL.insertMessage).run(insertParams),
+    "Conversation not found",
+  );
+  const messageId = Number(info.lastInsertRowid);
+  getDb().prepare(SQL.touchConversation).run({ id: conversationId });
+  insertNotification({
+    user_id: otherId,
+    actor_id: viewerId,
+    type: "message",
+    post_id: null,
+    comment_id: null,
+  });
+
+  const row = getDb().prepare(SQL.messageById).get({ id: messageId }) as Record<string, unknown>;
+  return {
+    message: mapMessageRow(row),
+    trace: [
+      {
+        label: "Send DM",
+        sql: SQL.insertMessage,
+        params: insertParams,
+        columns: ["conversation_id", "sender_id", "body", "id", "changes"],
+        rows: [{ ...insertParams, id: messageId, changes: info.changes }],
+        note: "INSERT message + touch conversations.updated_at + message notification for the recipient (refresh inbox; no push).",
+      },
+      {
+        label: "Touch conversation updated_at",
+        sql: SQL.touchConversation,
+        params: { id: conversationId },
+        columns: ["id"],
+        rows: [{ id: conversationId }],
+      },
+    ],
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Moderation: block / mute / report
+// ---------------------------------------------------------------------------
+
+function moderationTarget(actorId: number, username: string, verb: string) {
+  const target = getUserByUsername(username);
+  if (!target) throw new DbError("NOT_FOUND", "User not found");
+  if (target.id === actorId) {
+    throw new DbError("VALIDATION_ERROR", `You cannot ${verb} yourself`, "username");
+  }
+  return target;
+}
+
+export function blockUser(blockerId: number, username: string) {
+  const target = moderationTarget(blockerId, username, "block");
+  const params = { blocker_id: blockerId, blocked_id: target.id };
+  const info = mapConstraintErrors(() => getDb().prepare(SQL.blockUser).run(params), "User not found");
+  const unfollowInfo = getDb().prepare(SQL.unfollowBothWays).run({ a: blockerId, b: target.id });
+  return {
+    username: target.username,
+    is_blocked_by_me: true,
+    trace: [
+      {
+        label: "Block @" + target.username,
+        sql: SQL.blockUser,
+        params,
+        columns: ["blocker_id", "blocked_id", "changes"],
+        rows: [{ ...params, changes: info.changes }],
+        note:
+          info.changes === 0
+            ? "ON CONFLICT DO NOTHING: already blocked (idempotent)."
+            : "INSERT blocks row. Blocked authors are hidden from feeds; DMs and follows are refused.",
+      },
+      {
+        label: "Remove follows both ways",
+        sql: SQL.unfollowBothWays,
+        params: { a: blockerId, b: target.id },
+        columns: ["changes"],
+        rows: [{ changes: unfollowInfo.changes }],
+        note: "Blocking clears follow edges in both directions.",
+      },
+    ] satisfies QueryTrace[],
+  };
+}
+
+export function unblockUser(blockerId: number, username: string) {
+  const target = moderationTarget(blockerId, username, "unblock");
+  const params = { blocker_id: blockerId, blocked_id: target.id };
+  const info = getDb().prepare(SQL.unblockUser).run(params);
+  return {
+    username: target.username,
+    is_blocked_by_me: false,
+    trace: [
+      {
+        label: "Unblock @" + target.username,
+        sql: SQL.unblockUser,
+        params,
+        columns: ["blocker_id", "blocked_id", "changes"],
+        rows: [{ ...params, changes: info.changes }],
+        note: info.changes === 0 ? "No matching blocks row (idempotent unblock)." : "DELETE removed the blocks row.",
+      },
+    ] satisfies QueryTrace[],
+  };
+}
+
+export function muteUser(muterId: number, username: string) {
+  const target = moderationTarget(muterId, username, "mute");
+  const params = { muter_id: muterId, muted_id: target.id };
+  const info = mapConstraintErrors(() => getDb().prepare(SQL.muteUser).run(params), "User not found");
+  return {
+    username: target.username,
+    is_muted_by_me: true,
+    trace: [
+      {
+        label: "Mute @" + target.username,
+        sql: SQL.muteUser,
+        params,
+        columns: ["muter_id", "muted_id", "changes"],
+        rows: [{ ...params, changes: info.changes }],
+        note:
+          info.changes === 0
+            ? "ON CONFLICT DO NOTHING: already muted (idempotent)."
+            : "INSERT mutes row. Muted authors are filtered from home/search feeds; profile still visible.",
+      },
+    ] satisfies QueryTrace[],
+  };
+}
+
+export function unmuteUser(muterId: number, username: string) {
+  const target = moderationTarget(muterId, username, "unmute");
+  const params = { muter_id: muterId, muted_id: target.id };
+  const info = getDb().prepare(SQL.unmuteUser).run(params);
+  return {
+    username: target.username,
+    is_muted_by_me: false,
+    trace: [
+      {
+        label: "Unmute @" + target.username,
+        sql: SQL.unmuteUser,
+        params,
+        columns: ["muter_id", "muted_id", "changes"],
+        rows: [{ ...params, changes: info.changes }],
+        note: info.changes === 0 ? "No matching mutes row (idempotent unmute)." : "DELETE removed the mutes row.",
+      },
+    ] satisfies QueryTrace[],
+  };
+}
+
+export function reportPost(reporterId: number, postId: number, reason: string) {
+  if (typeof reason !== "string") throw new DbError("VALIDATION_ERROR", "Reason must be text", "reason");
+  const trimmed = reason.trim();
+  if (trimmed.length < 1 || trimmed.length > 500) {
+    throw new DbError("VALIDATION_ERROR", "Reason must be 1-500 characters", "reason");
+  }
+  const author = getDb().prepare(SQL.postAuthor).get({ post_id: postId }) as { author_id: number } | undefined;
+  if (!author) throw new DbError("NOT_FOUND", "Post not found");
+  if (author.author_id === reporterId) {
+    throw new DbError("VALIDATION_ERROR", "You cannot report your own post", "post_id");
+  }
+  const params = {
+    reporter_id: reporterId,
+    reported_user_id: author.author_id,
+    post_id: postId,
+    comment_id: null as number | null,
+    reason: trimmed,
+  };
+  const info = mapConstraintErrors(() => getDb().prepare(SQL.insertReport).run(params), "Post not found");
+  const id = Number(info.lastInsertRowid);
+  const row = getDb()
+    .prepare(
+      "SELECT id, reporter_id, reported_user_id, post_id, comment_id, reason, created_at FROM reports WHERE id = @id",
+    )
+    .get({ id }) as ReportView;
+  return {
+    report: row,
+    trace: [
+      {
+        label: "Report post #" + postId,
+        sql: SQL.insertReport,
+        params,
+        columns: ["id", "reporter_id", "reported_user_id", "post_id", "reason", "changes"],
+        rows: [{ id, ...params, changes: info.changes }],
+        note: "INSERT into reports. Educational demo — no admin queue or auto-takedown in this local beta.",
+      },
+    ] satisfies QueryTrace[],
   };
 }

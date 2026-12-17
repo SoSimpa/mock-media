@@ -7,8 +7,10 @@
 import {
   ApiError,
   type CommentView,
+  type ConversationView,
   type FeedTab,
   type HashtagView,
+  type MessageView,
   type NotificationView,
   type PostView,
   type ProfileView,
@@ -458,6 +460,86 @@ export const api = {
       follower_count: r.follower_count,
       trace: normalizeTrace(r.trace),
     }
+  },
+
+  async setBlock(username: string, blocked: boolean) {
+    const r = await request<{ username: string; is_blocked_by_me: boolean; trace?: unknown }>(
+      '/users/' + enc(username) + '/block',
+      { method: blocked ? 'PUT' : 'DELETE' },
+    )
+    return {
+      username: r.username,
+      is_blocked_by_me: r.is_blocked_by_me,
+      trace: normalizeTrace(r.trace),
+    }
+  },
+
+  async setMute(username: string, muted: boolean) {
+    const r = await request<{ username: string; is_muted_by_me: boolean; trace?: unknown }>(
+      '/users/' + enc(username) + '/mute',
+      { method: muted ? 'PUT' : 'DELETE' },
+    )
+    return {
+      username: r.username,
+      is_muted_by_me: r.is_muted_by_me,
+      trace: normalizeTrace(r.trace),
+    }
+  },
+
+  async reportPost(postId: number, reason: string) {
+    const r = await request<{ report: { id: number; post_id: number | null; reason: string }; trace?: unknown }>(
+      '/posts/' + postId + '/report',
+      { method: 'POST', body: JSON.stringify({ reason }) },
+    )
+    return { report: r.report, trace: normalizeTrace(r.trace) }
+  },
+
+  async getConversations(): Promise<Traced<ConversationView[]>> {
+    const r = await request<{ conversations: ConversationView[]; trace?: unknown }>('/conversations?trace=1')
+    return { data: r.conversations ?? [], trace: normalizeTrace(r.trace) }
+  },
+
+  async openConversation(username: string): Promise<{
+    conversation: ConversationView
+    created: boolean
+    trace: QueryTrace[]
+  }> {
+    const r = await request<{ conversation: ConversationView; created: boolean; trace?: unknown }>(
+      '/conversations',
+      { method: 'POST', body: JSON.stringify({ username }) },
+    )
+    return { conversation: r.conversation, created: r.created, trace: normalizeTrace(r.trace) }
+  },
+
+  async getMessages(
+    conversationId: number,
+    opts: { limit?: number; cursor?: string | null; mark_read?: boolean } = {},
+  ): Promise<Traced<MessageView[]> & { next_cursor: string | null; marked_read: number }> {
+    const params = new URLSearchParams()
+    params.set('limit', String(opts.limit ?? 50))
+    params.set('trace', '1')
+    if (opts.cursor) params.set('cursor', opts.cursor)
+    if (opts.mark_read === false) params.set('mark_read', '0')
+    const r = await request<{
+      messages: MessageView[]
+      next_cursor: string | null
+      marked_read: number
+      trace?: unknown
+    }>('/conversations/' + conversationId + '/messages?' + params.toString())
+    return {
+      data: r.messages ?? [],
+      next_cursor: r.next_cursor ?? null,
+      marked_read: r.marked_read ?? 0,
+      trace: normalizeTrace(r.trace),
+    }
+  },
+
+  async sendMessage(conversationId: number, body: string): Promise<{ message: MessageView; trace: QueryTrace[] }> {
+    const r = await request<{ message: MessageView; trace?: unknown }>(
+      '/conversations/' + conversationId + '/messages',
+      { method: 'POST', body: JSON.stringify({ body }) },
+    )
+    return { message: r.message, trace: normalizeTrace(r.trace) }
   },
 
   /**

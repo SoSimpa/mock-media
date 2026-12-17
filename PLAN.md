@@ -32,8 +32,9 @@ Foreign keys ON, timestamps on every table, indexes on FK columns.
 2. Database Manager: schema + seed data; `lib/db.ts` query helpers; `lib/auth.ts` (hashPassword, verifyPassword, signJwt, verifyJwt); API route contracts in `db/API.md`.
 3. Bug Tester: test plan in `QA.md` (auth, hashing, JWT tampering/expiry, FK integrity, SQL injection, XSS); set up Vitest/Playwright once scaffold exists; review schema as soon as it lands.
 
-## Milestone 2 — wire-up & QA
-UI calls real API routes; Bug Tester runs full pass; fixes triaged by Director.
+## Milestone 2 — local beta features (in progress via stacked PRs)
+Schema + tooling, real SQL traces, feed/search/notifications, profiles/content, media/social graph extras, **DMs + moderation** (1:1 refresh-based messages; block/mute/report), teaching UI polish, then QA catch-up. No hosting, no leaving SQLite, no realtime in this milestone.
+**Future (post-M2):** live-service overhaul (websockets/SSE for DMs and notifications) is explicitly out of scope here.
 
 ## Milestone 3 — deployment (Deployment Engineer)
-GitHub repo, Dockerfile, self-host prep.
+Dockerfile + self-host prep (Deployment Engineer).
