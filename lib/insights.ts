@@ -3,6 +3,7 @@
  * Queries are exported for Under the Hood. Warehouse is optional offline OLAP.
  */
 import { getDb, type QueryTrace } from "./db";
+import { getPipelineHealth, type PipelineHealth } from "./pipeline-runs";
 
 export interface ActiveUsersPoint {
   day: string;
@@ -127,6 +128,7 @@ export function getInsights(opts: { lookbackDays?: number; maxWeeks?: number } =
   stickiness: StickinessRow[];
   retention: RetentionCell[];
   funnel: FunnelStep[];
+  pipeline_health: PipelineHealth;
   trace: QueryTrace[];
 } {
   const lookbackDays = Math.max(7, Math.min(90, opts.lookbackDays ?? 28));
@@ -157,6 +159,8 @@ export function getInsights(opts: { lookbackDays?: number; maxWeeks?: number } =
     conversion_from_prev:
       i === 0 || funnelRaw[i - 1]!.users === 0 ? null : row.users / funnelRaw[i - 1]!.users,
   }));
+
+  const { health: pipeline_health, trace: pipelineTrace } = getPipelineHealth({ limit: 25 });
 
   const trace: QueryTrace[] = [
     {
@@ -193,7 +197,8 @@ export function getInsights(opts: { lookbackDays?: number; maxWeeks?: number } =
       rows: funnel as unknown as Record<string, unknown>[],
       note: "signup → first_post → first_like_received → first_follower (unique users).",
     },
+    ...pipelineTrace,
   ];
 
-  return { dau_series, stickiness, retention, funnel, trace };
+  return { dau_series, stickiness, retention, funnel, pipeline_health, trace };
 }

@@ -14,6 +14,7 @@ from mock_media_pipeline.dagster_project import (
 from mock_media_pipeline.db import connect
 from mock_media_pipeline.dq_views import run_views_dq
 from mock_media_pipeline.etl_views import run_views_etl
+from mock_media_pipeline.pipeline_runs import begin_run, finish_run
 
 
 @asset(
@@ -34,12 +35,35 @@ def views_etl(context) -> MaterializeResult:
     partition = context.partition_key
     path = sqlite_path()
     conn = connect(path)
+    handle = begin_run(
+        conn,
+        job_name="etl_views",
+        asset_key="views_etl",
+        meta={"partition": partition, "source": "dagster"},
+    )
     try:
         result = run_views_etl(conn, rebuild=False)
         conn.commit()
+        finish_run(
+            conn,
+            handle,
+            status="success",
+            rows_in=result.processed_events,
+            rows_out=result.dirty_posts,
+            freshness_watermark=result.watermark_at,
+            meta={"partition": partition, **result.as_dict()},
+        )
+    except Exception as err:
+        finish_run(conn, handle, status="failed", error=f"{type(err).__name__}: {err}")
+        raise
     finally:
         conn.close()
-    meta: dict[str, Any] = {"partition": partition, "db": str(path), **result.as_dict()}
+    meta: dict[str, Any] = {
+        "partition": partition,
+        "db": str(path),
+        "run_id": handle.id,
+        **result.as_dict(),
+    }
     context.log.info("views_etl partition=%s processed=%s", partition, result.processed_events)
     return MaterializeResult(metadata={k: (v if v is not None else "") for k, v in meta.items()})
 
@@ -49,8 +73,27 @@ def views_dq_check(context) -> AssetCheckResult:
     """Blocking DQ gate before dbt (same checks as mm-dq-views)."""
     path = sqlite_path()
     conn = connect(path)
+    handle = begin_run(
+        conn,
+        job_name="dq_views",
+        asset_key="views_dq",
+        meta={"source": "dagster"},
+    )
     try:
         result = run_views_dq(conn)
+        finish_run(
+            conn,
+            handle,
+            status="success" if result.ok else "failed",
+            rows_out=len(result.failures),
+            error=None
+            if result.ok
+            else "; ".join(f"{f.check}:{f.count}" for f in result.failures),
+            meta=result.as_dict(),
+        )
+    except Exception as err:
+        finish_run(conn, handle, status="failed", error=f"{type(err).__name__}: {err}")
+        raise
     finally:
         conn.close()
     details = {
@@ -58,6 +101,7 @@ def views_dq_check(context) -> AssetCheckResult:
         "failure_count": len(result.failures),
         "checked_at": result.checked_at,
         "failures": "; ".join(f"{f.check}:{f.count}" for f in result.failures) or "none",
+        "run_id": handle.id,
     }
     if not result.ok:
         context.log.error("views_dq failed: %s", details["failures"])

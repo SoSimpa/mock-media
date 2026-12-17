@@ -54,12 +54,15 @@ Append-only `view_events` (IntersectionObserver ingest, idempotent `event_id`), 
 
 **Warehouse export:** `npm run warehouse:build` → **dbt-duckdb** star schema (`dim_*` / `fact_*`) + Parquet under gitignored `warehouse/out/`; see `docs/warehouse.md` and `docs/pipeline.md`. Python ports of `etl:views` / `dq:views` / `etl:interest` live in `pipeline/` (TS kept as `*:ts` for parity).
 
-**Pipeline stack (post-M2.5, stacked PRs — do not merge without Anton):**
-- **PR A** — Python package + dbt-duckdb + Parquet + parity tests + docs
-- **PR B** — Dagster orchestration (assets, schedule, UI)
-- **PR C** — docker-compose + CI gates — this work (stacked on B)
+**Pipeline stack (post-M2.5 — A/B/C on main; post-C stacked PRs — do not merge without Anton):**
+- **PR A** — Python package + dbt-duckdb + Parquet + parity tests + docs — **merged** (#23)
+- **PR B** — Dagster orchestration (assets, schedule, UI) — **merged** (#24)
+- **PR C** — docker-compose + CI gates — **merged** (#25)
+- **Observability** — `pipeline_runs` + Pipeline health on `/insights` (this work)
+- **Contracts** — versioned `/api/analytics/events` schema + dead-letter (stacked)
+- **Benchmarks** — 5–10M events, EXPLAIN, `docs/benchmarks.md` (stacked)
 
-**Engagement insights:** `/insights` DAU/WAU/MAU, retention, funnels (stacked PR).
+**Engagement insights:** `/insights` DAU/WAU/MAU, retention, funnels, **pipeline health**.
 
 **Future (post-M2) — live-service overhaul:** websockets/SSE (or similar) for DMs and notifications so clients do not rely on refresh/navigation. Explicitly deferred; local beta stays request/response + refresh.
 

@@ -63,6 +63,7 @@ describe('lib/db.ts connection (PRAGMA foreign_keys)', () => {
       'mutes',
       'notifications',
       'password_reset_tokens',
+      'pipeline_runs',
       'post_hashtags',
       'post_stats_daily',
       'post_stats_lifetime',

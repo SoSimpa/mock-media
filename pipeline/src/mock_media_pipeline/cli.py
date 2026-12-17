@@ -12,6 +12,7 @@ from mock_media_pipeline.db import connect, default_db_path
 from mock_media_pipeline.dq_views import run_views_dq
 from mock_media_pipeline.etl_interest import rebuild_user_interests, sync_engagement_stats
 from mock_media_pipeline.etl_views import run_views_etl
+from mock_media_pipeline.pipeline_runs import begin_run, finish_run
 from mock_media_pipeline.warehouse import build_warehouse
 
 
@@ -24,10 +25,28 @@ def etl_views_main(argv: list[str] | None = None) -> None:
 
     def once(rebuild: bool) -> None:
         conn = connect(args.db)
+        handle = begin_run(
+            conn,
+            job_name="etl_views",
+            asset_key="views_etl",
+            meta={"rebuild": rebuild},
+        )
         try:
             result = run_views_etl(conn, rebuild=rebuild)
             conn.commit()
-            print(json.dumps({"ok": True, **result.as_dict()}, indent=2))
+            finish_run(
+                conn,
+                handle,
+                status="success",
+                rows_in=result.processed_events,
+                rows_out=result.dirty_posts,
+                freshness_watermark=result.watermark_at,
+                meta=result.as_dict(),
+            )
+            print(json.dumps({"ok": True, "run_id": handle.id, **result.as_dict()}, indent=2))
+        except Exception as err:
+            finish_run(conn, handle, status="failed", error=f"{type(err).__name__}: {err}")
+            raise
         finally:
             conn.close()
 
@@ -49,8 +68,22 @@ def dq_views_main(argv: list[str] | None = None) -> None:
     parser.add_argument("--db", type=Path, default=None)
     args = parser.parse_args(argv)
     conn = connect(args.db)
+    handle = begin_run(conn, job_name="dq_views", asset_key="views_dq")
     try:
         result = run_views_dq(conn)
+        finish_run(
+            conn,
+            handle,
+            status="success" if result.ok else "failed",
+            rows_out=len(result.failures),
+            error=None
+            if result.ok
+            else "; ".join(f"{f.check}:{f.count}" for f in result.failures),
+            meta=result.as_dict(),
+        )
+    except Exception as err:
+        finish_run(conn, handle, status="failed", error=f"{type(err).__name__}: {err}")
+        raise
     finally:
         conn.close()
     print(json.dumps(result.as_dict(), indent=2))
@@ -70,10 +103,22 @@ def etl_interest_main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     path = args.db or default_db_path()
     conn = connect(path)
+    handle = begin_run(conn, job_name="etl_interest", asset_key="interest_etl")
     try:
         synced = sync_engagement_stats(conn)
         result = rebuild_user_interests(conn, args.user_id)
         conn.commit()
+        finish_run(
+            conn,
+            handle,
+            status="success",
+            rows_in=synced,
+            rows_out=result.rows,
+            meta={"users": result.users, "rows": result.rows, "engagement_rows": synced},
+        )
+    except Exception as err:
+        finish_run(conn, handle, status="failed", error=f"{type(err).__name__}: {err}")
+        raise
     finally:
         conn.close()
     print(f"etl:interest → {path}")
@@ -93,22 +138,43 @@ def warehouse_main(argv: list[str] | None = None) -> None:
     parser.add_argument("--db", type=Path, default=None)
     parser.add_argument("--skip-tests", action="store_true")
     args = parser.parse_args(argv)
+    sqlite = args.db or default_db_path()
+    conn = connect(sqlite)
+    handle = begin_run(
+        conn,
+        job_name="dbt_warehouse",
+        asset_key="dbt",
+        meta={"full_rebuild": args.full_rebuild, "partition_date": args.partition_date},
+    )
     try:
-        result = build_warehouse(
-            sqlite_path=args.db,
-            full_rebuild=args.full_rebuild,
-            skip_tests=args.skip_tests,
-            partition_date=args.partition_date,
+        try:
+            result = build_warehouse(
+                sqlite_path=args.db,
+                full_rebuild=args.full_rebuild,
+                skip_tests=args.skip_tests,
+                partition_date=args.partition_date,
+            )
+        except Exception as err:
+            finish_run(conn, handle, status="failed", error=f"{type(err).__name__}: {err}")
+            print(err, file=sys.stderr)
+            print(
+                "\nIf DuckDB/dbt fails on your platform, see docs/warehouse.md.",
+                file=sys.stderr,
+            )
+            raise SystemExit(1) from err
+        rows_out = sum(result.rows.values()) if result.rows else 0
+        failed = [c for c in result.reconciliation if not c["ok"]]
+        finish_run(
+            conn,
+            handle,
+            status="failed" if failed else "success",
+            rows_out=rows_out,
+            error=None if not failed else f"reconciliation failed: {failed}",
+            meta=result.as_dict(),
         )
-    except Exception as err:
-        print(err, file=sys.stderr)
-        print(
-            "\nIf DuckDB/dbt fails on your platform, see docs/warehouse.md.",
-            file=sys.stderr,
-        )
-        raise SystemExit(1) from err
+    finally:
+        conn.close()
     print(json.dumps(result.as_dict(), indent=2))
-    failed = [c for c in result.reconciliation if not c["ok"]]
     if failed:
         print("Reconciliation FAILED", failed, file=sys.stderr)
         raise SystemExit(1)

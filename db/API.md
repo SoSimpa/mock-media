@@ -422,19 +422,21 @@ Response `200`: `{ top_by_views, top_by_avg_dwell, trace? }`.
 Platform engagement metrics from SQLite activity unions (posts/likes/comments/follows/logged-in views):
 - `dau_series`, `stickiness` (DAU/WAU/MAU + DAU/MAU),
 - `retention` (weekly signup cohorts × week_offset),
-- `funnel` (signup → first_post → first_like_received → first_follower).
-Response includes `trace` when `?trace=1` for Under the Hood. UI: `/insights`.
+- `funnel` (signup → first_post → first_like_received → first_follower),
+- `pipeline_health` — recent `pipeline_runs` rows + per-job last status / 24h counts
+  (run id, job/asset, start/end, duration, rows in/out, freshness watermark, status, error).
+Response includes `trace` when `?trace=1` for Under the Hood (includes pipeline SQL). UI: `/insights`.
 
 ### Scripts
 | Command | Purpose |
 |---|---|
 | `npm run seed:views -- --count=100000` | Synthetic realistic `view_events` |
 | `npm run seed:engagement -- --weeks=8` | Multi-week likes/views + staggered signups |
-| `npm run etl:views` | Python incremental watermark ETL (idempotent); `etl:views:ts` = legacy |
+| `npm run etl:views` | Python incremental watermark ETL (idempotent); writes `pipeline_runs`; `etl:views:ts` = legacy |
 | `npm run etl:views -- --rebuild` | Full recompute (`--backfill` alias) |
-| `npm run dq:views` | Python DQ checks — exits non-zero on failure |
-| `npm run etl:interest` | Python `user_interest` + engagement counters |
-| `npm run warehouse:build` | dbt-duckdb → DuckDB/Parquet star schema (TS builder deprecated) |
+| `npm run dq:views` | Python DQ checks — exits non-zero on failure; writes `pipeline_runs` |
+| `npm run etl:interest` | Python `user_interest` + engagement counters; writes `pipeline_runs` |
+| `npm run warehouse:build` | dbt-duckdb → DuckDB/Parquet star schema; writes `pipeline_runs` |
 
 ## Skips (this surface)
 

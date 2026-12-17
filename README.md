@@ -166,7 +166,7 @@ Guided tours and catalog:
 - **`/learn`** — short lessons on hashing, JWTs, joins/feeds, indexes/keyset paging, cascades, view analytics, OLTP/OLAP, Python/dbt, Dagster orchestration, and secure password reset.
 - **`/schema`** — live schema explorer (tables/columns/indexes/FKs from `sqlite_master` + PRAGMA) with a relationship diagram.
 - **`/analytics`** — author post stats (top by views / avg dwell) from ETL rollups.
-- **`/insights`** — platform DAU/WAU/MAU, retention heatmap, activation funnel (SQL in Under the Hood).
+- **`/insights`** — platform DAU/WAU/MAU, retention heatmap, activation funnel, and **pipeline health** (`pipeline_runs` from CLI/Dagster; SQL in Under the Hood).
 
 Chrome polish: appearance theme (**D** toggles light/dark), keyboard shortcuts (**?**), visible `:focus-visible` rings, `app/not-found.tsx` / `error.tsx` / `loading.tsx`, and a Mock Media favicon (`app/icon.tsx`).
 
