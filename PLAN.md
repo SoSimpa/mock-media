@@ -9,11 +9,11 @@ password hashing, SQL schemas, relational data (joins, foreign keys), and JWT pa
 - Passwords: `bcryptjs` (cost 10), salted hashes stored in `users.password_hash`
 - Auth: JWT (HS256) signed with `jose`, stored in an httpOnly cookie; secret in `.env.local` (`JWT_SECRET`)
 - Tests: Vitest (unit/API) + Playwright (UI flows)
-- Project root: `/workspace/mock-media` (shared box). Deployment Engineer later moves it to GitHub + Docker.
+- Working copy: `/workspace/mock-media` (shared box). Repo: https://github.com/SoSimpa/mock-media (private), used by the Grok Build Project "Mock Media". Bots deliver via PRs on branches ui/*, db/*, qa/*. Deployment Engineer later adds Docker + self-host.
 
 ## Folder ownership
 - `app/` (except `app/api/`), `components/`, styles — UI Engineer
-- `db/`, `lib/db.ts`, `lib/auth.ts` (hashing + JWT), `app/api/*` route handlers — Database Manager
+- `db/`, `lib/db.ts`, `lib/auth.ts` (hashing + JWT), `app/api/*` route handlers, root `proxy.ts` — Database Manager
 - `tests/`, `QA.md` (bug log) — Bug Tester
 - `PLAN.md`, `STATUS.md` — Project Director
 Edit outside your area only after messaging the owner.
