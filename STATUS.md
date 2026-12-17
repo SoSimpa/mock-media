@@ -1,6 +1,7 @@
 # Status
 
-- 2026-12-17 ~3:10 AM ET: **PR C** (#25) rebased onto `main` after #23+#24 merged. Bumping Node to 22 (better-sqlite3@13 requires it — Node 20 segfaulted on GHA). Merge once CI green + compose verified.
+- 2026-12-17 ~3:15 AM ET: **Pipeline observability** PR open (`cursor/pipeline-observability-18a2`) off `main` after #23+#24+#25. `pipeline_runs` table + writers (CLI/Dagster/TS) + Pipeline health panel on `/insights`. **Do not merge** — Anton reviews. Contracts + benchmarks stack next.
+- 2026-12-17 ~3:10 AM ET: **PR C** (#25) merged onto `main` (Compose + CI; Node 22).
 - 2026-12-17 ~3:00 AM ET: **PR C** Compose+CI open (`cursor/compose-ci-7b02` / #25). Anton approved merge after #23+#24 + green gates.
 - 2026-12-17 ~2:55 AM ET: **PR B** (#24) rebased onto PR A incremental tip — Dagster no longer force `--full-refresh`; passes `partition_date`. **Do not merge**.
 - 2026-12-17 ~2:50 AM ET: **PR A** (#23) incremental warehouse fix — DuckDB `delete+insert` (drop `merge`); `--partition-date` for daily rebuilds; `--full-refresh` only on `--full-rebuild`. Idempotency tests. **Do not merge** — Anton reviews.

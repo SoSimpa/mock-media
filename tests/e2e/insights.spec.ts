@@ -14,18 +14,22 @@ async function loginAs(page: Page, username: string) {
 }
 
 test.describe('engagement insights dashboard', () => {
-  test('logged-in user sees KPIs, funnel, retention, and SQL traces', async ({ page }) => {
+  test('logged-in user sees KPIs, pipeline health, funnel, and SQL traces', async ({ page }) => {
     await loginAs(page, 'anton_v')
     await page.goto('/insights')
     await expect(page.getByTestId('insights-page')).toBeVisible({ timeout: 15_000 })
     await expect(page.getByTestId('insights-kpis')).toBeVisible()
+    await expect(page.getByTestId('pipeline-health')).toBeVisible()
+    await expect(page.getByTestId('pipeline-health')).toContainText(/Pipeline health/i)
     await expect(page.getByTestId('insights-funnel')).toBeVisible()
     await expect(page.getByTestId('insights-funnel')).toContainText(/signup/i)
     await expect(page.getByTestId('insights-dau')).toBeVisible()
 
     await page.getByTestId('insights-page').getByRole('button', { name: 'Under the Hood' }).click()
     await expect(page.getByTestId('hood-header-toggle')).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.getByText(/Activation funnel|DAU \/ WAU \/ MAU stickiness/i).first()).toBeVisible({
+    await expect(
+      page.getByText(/Activation funnel|DAU \/ WAU \/ MAU stickiness|Pipeline runs/i).first(),
+    ).toBeVisible({
       timeout: 10_000,
     })
   })

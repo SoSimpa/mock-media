@@ -70,6 +70,7 @@ describe('schema introspect', () => {
     expect(LESSONS).toHaveLength(11)
     expect(getLesson('hashing')?.tryIt[0]?.href).toBe('/signup')
     expect(getLesson('orchestration')?.tables).toContain('etl_watermarks')
+    expect(getLesson('orchestration')?.tables).toContain('pipeline_runs')
     expect(getLesson('ranked-feed')?.tables).toContain('user_interest')
     expect(getLesson('secure-reset')?.tables).toContain('password_reset_tokens')
     expect(getLesson('missing')).toBeUndefined()

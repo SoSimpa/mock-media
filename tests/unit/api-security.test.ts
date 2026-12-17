@@ -448,6 +448,7 @@ describe('SQL injection', () => {
       'view_events',
       'post_stats_lifetime',
       'etl_watermarks',
+      'pipeline_runs',
     ]) {
       expect(tables, required).toContain(required)
     }

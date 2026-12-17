@@ -38,8 +38,11 @@ describe('insights metrics', () => {
     expect(r.funnel[0]!.users).toBeGreaterThanOrEqual(10)
     expect(r.funnel[1]!.users).toBeGreaterThan(0)
     expect(r.funnel[1]!.conversion_from_prev).toBeGreaterThan(0)
-    expect(r.trace.length).toBe(4)
+    expect(r.pipeline_health).toBeDefined()
+    expect(Array.isArray(r.pipeline_health.recent)).toBe(true)
+    expect(r.trace.length).toBeGreaterThanOrEqual(5)
     expect(r.trace[0]!.sql).toMatch(/activity/i)
+    expect(r.trace.some((t) => /pipeline_runs/i.test(t.sql))).toBe(true)
     // Stickiness ratios in [0,1] when present
     for (const s of r.stickiness) {
       if (s.stickiness_dau_mau != null) {

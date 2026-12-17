@@ -32,6 +32,10 @@ Definitions live in `mock_media_pipeline.definitions`. Asset order:
 
 Daily partitions pass `partition_date` into dbt (`delete+insert`). `--full-refresh` only via op config `full_refresh` or `mm-warehouse --full-rebuild`. See `docs/pipeline.md`.
 
+## Observability
+
+Each CLI entry point and Dagster asset/check records a row in SQLite `pipeline_runs`. Inspect via `/insights` → Pipeline health (see `docs/pipeline.md`).
+
 ## Tests / lint
 
 ```bash
@@ -39,7 +43,7 @@ uv run ruff check src tests
 uv run pytest
 ```
 
-Parity tests compare TypeScript vs Python rollups on the same synthetic SQLite fixture (Node must be available for the TS side). `tests/test_dagster_defs.py` covers job/graph loading; `tests/test_warehouse_incremental.py` covers partition idempotency.
+Parity tests compare TypeScript vs Python rollups on the same synthetic SQLite fixture (Node must be available for the TS side). `tests/test_dagster_defs.py` covers job/graph loading; `tests/test_warehouse_incremental.py` covers partition idempotency; `tests/test_pipeline_runs.py` covers run recording.
 
 ## Docker / CI
 

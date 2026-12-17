@@ -36,6 +36,7 @@ export const GET = route(async (req: Request) => {
         stickiness: data.stickiness,
         retention: data.retention,
         funnel: data.funnel,
+        pipeline_health: data.pipeline_health,
       },
       data.trace,
     ),

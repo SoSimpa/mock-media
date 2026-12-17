@@ -85,6 +85,21 @@ docker compose up --build   # web :3000 · Dagster :3001 · shared SQLite/wareho
 
 Seeding and volume details: [`compose.md`](compose.md). CI (`.github/workflows/ci.yml`) runs Node lint/tsc/unit + Playwright smoke/mobile-critical, plus Python ruff/pytest (parity + Dagster defs), synthetic seed, DQ, and dbt build.
 
+## Pipeline observability
+
+Every CLI step (`mm-etl-views`, `mm-dq-views`, `mm-etl-interest`, `mm-warehouse`) and Dagster asset/check writes a row to SQLite **`pipeline_runs`**:
+
+| Column | Meaning |
+|---|---|
+| `id` | Run id (`pr_…`) |
+| `job_name` / `asset_key` | Logical step + Dagster asset key |
+| `started_at` / `ended_at` / `duration_ms` | Timing |
+| `rows_in` / `rows_out` | Events processed / rows touched (step-specific) |
+| `freshness_watermark` | ETL watermark when applicable |
+| `status` / `error` | `running` → `success` \| `failed` |
+
+The **Pipeline health** panel on `/insights` reads recent runs + per-job 24h counts (SQL also in Under the Hood). Migration: `db/migrations/006_pipeline_runs.sql`.
+
 ## Never commit
 
-`.env.local`, `data/`, `*.db`, `uploads/`, `warehouse/out/`, `warehouse/*.duckdb`, `pipeline/.venv/`, `pipeline/.dagster_home/`, `dbt/target/`, `dbt/logs/`, `dbt/dbt_packages/`.
+`.env.local`, `data/`, `*.db`, `uploads/`, `warehouse/out/`, `warehouse/*.duckdb`, `pipeline/.venv/`, `pipeline/.dagster_home/`, `dbt/target/`, `dbt/logs/`, `dbt/dbt_packages/`, benchmark datasets.

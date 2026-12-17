@@ -140,6 +140,7 @@ export const LESSONS: Lesson[] = [
     paragraphs: [
       "Without an orchestrator you run scripts by hand and hope order stays correct. Dagster models each step as an asset (or asset check) with explicit dependencies: views_etl, blocking views_dq, dagster-dbt models, interest_etl, then parquet_export. Daily partitions support backfills; a 06:00 America/Detroit schedule and retry policies cover the happy path; a cheap views_lag_sensor can fire when raw events outrun the watermark.",
       "Run npm run dagster:dev and open http://127.0.0.1:3001 to inspect the asset graph and materialize mock_media_daily. Freshness policies (~36h) flag stale exports in the UI. Or bring up the full stack with docker compose up --build (web :3000, Dagster :3001) — see docs/compose.md and docs/pipeline.md. CI runs the same Node + Python/dbt gates on every PR.",
+      "Each CLI step and Dagster asset writes a row to pipeline_runs (run id, job/asset, start/end, duration, rows in/out, freshness watermark, status, error). Open /insights → Pipeline health to see the latest runs without leaving the app.",
     ],
     tryIt: [
       {
@@ -147,10 +148,18 @@ export const LESSONS: Lesson[] = [
         href: "/learn/orchestration",
         note: "Locally: npm run dagster:dev, or docker compose up --build.",
       },
+      { label: "Pipeline health on /insights", href: "/insights", note: "After npm run etl:views (or a Dagster materialize)." },
       { label: "Python + dbt lesson", href: "/learn/python-dbt-pipeline" },
       { label: "Author analytics after a run", href: "/analytics" },
     ],
-    tables: ["view_events", "post_stats_daily", "post_stats_lifetime", "user_interest", "etl_watermarks"],
+    tables: [
+      "view_events",
+      "post_stats_daily",
+      "post_stats_lifetime",
+      "user_interest",
+      "etl_watermarks",
+      "pipeline_runs",
+    ],
   },
   {
     slug: "ranked-feed",

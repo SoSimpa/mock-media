@@ -2,14 +2,14 @@
  * scripts/etl-views.ts — source of truth for view_events → rollup ETL.
  *
  * Usage:
- *   npm run etl:views
- *   npm run etl:views -- --rebuild
- *   npm run etl:views -- --backfill   (alias of --rebuild)
+ *   npm run etl:views:ts
+ *   npm run etl:views:ts -- --rebuild
  *
- * Optional interval in dev: ETL_INTERVAL_MS=60000 npm run etl:views -- --watch
+ * Optional interval in dev: ETL_INTERVAL_MS=60000 npm run etl:views:ts -- --watch
  */
 import { getDb, closeDb } from "../lib/db";
 import { runViewsEtl } from "../lib/etl-views";
+import { beginPipelineRun, finishPipelineRun } from "../lib/pipeline-runs";
 
 function parseArgs(argv: string[]) {
   const rebuild = argv.includes("--rebuild") || argv.includes("--backfill");
@@ -19,18 +19,29 @@ function parseArgs(argv: string[]) {
 
 function once(rebuild: boolean) {
   const db = getDb();
-  const result = runViewsEtl(db, { rebuild });
-  console.log(
-    JSON.stringify(
-      {
-        ok: true,
-        ...result,
-      },
-      null,
-      2,
-    ),
-  );
-  return result;
+  const handle = beginPipelineRun(db, {
+    job_name: "etl_views",
+    asset_key: "views_etl",
+    meta: { rebuild, source: "typescript" },
+  });
+  try {
+    const result = runViewsEtl(db, { rebuild });
+    finishPipelineRun(db, handle, {
+      status: "success",
+      rows_in: result.processed_events,
+      rows_out: result.dirty_posts,
+      freshness_watermark: result.watermark_at,
+      meta: { ...result },
+    });
+    console.log(JSON.stringify({ ok: true, run_id: handle.id, ...result }, null, 2));
+    return result;
+  } catch (err) {
+    finishPipelineRun(db, handle, {
+      status: "failed",
+      error: err instanceof Error ? err.message : String(err),
+    });
+    throw err;
+  }
 }
 
 const { rebuild, watch } = parseArgs(process.argv.slice(2));

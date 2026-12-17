@@ -740,7 +740,7 @@ export const api = {
     return { lifetime: r.lifetime, days: r.days ?? [], trace: normalizeTrace(r.trace) }
   },
 
-  /** GET /api/insights — platform engagement metrics. */
+  /** GET /api/insights — platform engagement metrics + pipeline health. */
   async getInsights(opts: { lookback_days?: number; max_weeks?: number } = {}): Promise<{
     dau_series: { day: string; dau: number }[]
     stickiness: {
@@ -758,6 +758,35 @@ export const api = {
       retention_rate: number
     }[]
     funnel: { step: string; users: number; conversion_from_prev: number | null }[]
+    pipeline_health: {
+      recent: Array<{
+        id: string
+        job_name: string
+        asset_key: string | null
+        started_at: string
+        ended_at: string | null
+        duration_ms: number | null
+        rows_in: number | null
+        rows_out: number | null
+        freshness_watermark: string | null
+        status: 'running' | 'success' | 'failed'
+        error: string | null
+      }>
+      by_job: Array<{
+        job_name: string
+        last_status: 'running' | 'success' | 'failed' | null
+        last_started_at: string | null
+        last_ended_at: string | null
+        last_duration_ms: number | null
+        last_freshness_watermark: string | null
+        last_error: string | null
+        success_count_24h: number
+        failed_count_24h: number
+      }>
+      running_count: number
+      failed_count_24h: number
+      success_count_24h: number
+    }
     trace: QueryTrace[]
   }> {
     const params = new URLSearchParams({ trace: '1' })
@@ -780,6 +809,35 @@ export const api = {
         retention_rate: number
       }[]
       funnel: { step: string; users: number; conversion_from_prev: number | null }[]
+      pipeline_health?: {
+        recent: Array<{
+          id: string
+          job_name: string
+          asset_key: string | null
+          started_at: string
+          ended_at: string | null
+          duration_ms: number | null
+          rows_in: number | null
+          rows_out: number | null
+          freshness_watermark: string | null
+          status: 'running' | 'success' | 'failed'
+          error: string | null
+        }>
+        by_job: Array<{
+          job_name: string
+          last_status: 'running' | 'success' | 'failed' | null
+          last_started_at: string | null
+          last_ended_at: string | null
+          last_duration_ms: number | null
+          last_freshness_watermark: string | null
+          last_error: string | null
+          success_count_24h: number
+          failed_count_24h: number
+        }>
+        running_count: number
+        failed_count_24h: number
+        success_count_24h: number
+      }
       trace?: unknown
     }>('/insights?' + params.toString())
     return {
@@ -787,6 +845,13 @@ export const api = {
       stickiness: r.stickiness ?? [],
       retention: r.retention ?? [],
       funnel: r.funnel ?? [],
+      pipeline_health: r.pipeline_health ?? {
+        recent: [],
+        by_job: [],
+        running_count: 0,
+        failed_count_24h: 0,
+        success_count_24h: 0,
+      },
       trace: normalizeTrace(r.trace),
     }
   },

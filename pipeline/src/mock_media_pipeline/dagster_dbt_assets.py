@@ -20,6 +20,8 @@ from mock_media_pipeline.dagster_project import (
     ensure_dbt_manifest,
     sqlite_path,
 )
+from mock_media_pipeline.db import connect
+from mock_media_pipeline.pipeline_runs import begin_run, finish_run
 from mock_media_pipeline.warehouse import warehouse_paths
 
 dbt_project = ensure_dbt_manifest()
@@ -76,4 +78,27 @@ def mock_media_dbt_assets(context, config: DbtBuildConfig, dbt: DbtCliResource):
         args.extend(["--vars", json.dumps({"partition_date": partition})])
         context.log.info("dbt incremental partition_date=%s", partition)
 
-    yield from dbt.cli(args, context=context).stream()
+    conn = connect(sqlite)
+    handle = begin_run(
+        conn,
+        job_name="dbt_warehouse",
+        asset_key="dbt",
+        meta={
+            "partition": getattr(context, "partition_key", None),
+            "full_refresh": config.full_refresh,
+            "source": "dagster",
+        },
+    )
+    try:
+        yield from dbt.cli(args, context=context).stream()
+        finish_run(
+            conn,
+            handle,
+            status="success",
+            meta={"args": args, "partition": getattr(context, "partition_key", None)},
+        )
+    except Exception as err:
+        finish_run(conn, handle, status="failed", error=f"{type(err).__name__}: {err}")
+        raise
+    finally:
+        conn.close()
