@@ -1,6 +1,7 @@
 # Status
 
-- 2026-12-17 ~3:25 AM ET: **Analytics contracts** PR stacked (`cursor/analytics-contracts-18a2` on #27). `schema_version: 1`, dead-letter table, rejects counter on Pipeline health. **Do not merge**.
+- 2026-12-17 ~3:30 AM ET: **Scale benchmarks** PR stacked (`cursor/scale-benchmarks-18a2` on #28). `npm run bench:views`, 5M real timings + EXPLAIN before/after in `docs/benchmarks.md`. **Do not merge**.
+- 2026-12-17 ~3:25 AM ET: **Analytics contracts** PR stacked (`cursor/analytics-contracts-18a2` / #28 on #27). `schema_version: 1`, dead-letter, rejects counter. **Do not merge**.
 - 2026-12-17 ~3:15 AM ET: **Pipeline observability** PR open (`cursor/pipeline-observability-18a2` / #27) off `main` after #23+#24+#25. `pipeline_runs` + Pipeline health on `/insights`. **Do not merge**.
 - 2026-12-17 ~3:10 AM ET: **PR C** (#25) merged onto `main` (Compose + CI; Node 22).
 - 2026-12-17 ~3:00 AM ET: **PR C** Compose+CI open (`cursor/compose-ci-7b02` / #25). Anton approved merge after #23+#24 + green gates.

@@ -100,6 +100,10 @@ Every CLI step (`mm-etl-views`, `mm-dq-views`, `mm-etl-interest`, `mm-warehouse`
 
 The **Pipeline health** panel on `/insights` reads recent runs + per-job 24h counts (SQL also in Under the Hood). Migration: `db/migrations/006_pipeline_runs.sql`. Contract soft-rejects from `/api/analytics/events` show as `contract_rejects_24h` (see [`contracts.md`](contracts.md)).
 
+## Scale benchmarks
+
+`npm run bench:views -- --write-docs` seeds **5M** (or `--count=10000000`) synthetic `view_events` into a throwaway DB, times naive vs rollup queries, captures EXPLAIN before/after, and writes numbers into [`benchmarks.md`](benchmarks.md). Datasets stay under gitignored `benchmarks/out/` / `/tmp`.
+
 ## Never commit
 
-`.env.local`, `data/`, `*.db`, `uploads/`, `warehouse/out/`, `warehouse/*.duckdb`, `pipeline/.venv/`, `pipeline/.dagster_home/`, `dbt/target/`, `dbt/logs/`, `dbt/dbt_packages/`, benchmark datasets.
+`.env.local`, `data/`, `*.db`, `uploads/`, `warehouse/out/`, `warehouse/*.duckdb`, `pipeline/.venv/`, `pipeline/.dagster_home/`, `dbt/target/`, `dbt/logs/`, `dbt/dbt_packages/`, `benchmarks/out/`.

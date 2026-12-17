@@ -81,3 +81,6 @@ next-env.d.ts
 **/.ipynb_checkpoints/
 dbt/.user.yml
 pipeline/.dagster_home/
+
+# Scale benchmark datasets / scratch DBs (never commit)
+/benchmarks/out/

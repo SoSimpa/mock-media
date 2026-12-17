@@ -20,6 +20,7 @@
     "dq:views": "bash scripts/run-python.sh mm-dq-views",
     "dq:views:ts": "tsx scripts/dq-views.ts",
     "seed:views": "tsx scripts/seed-view-events.ts",
+    "bench:views": "tsx scripts/bench-view-events.ts",
     "warehouse:build": "bash scripts/run-python.sh mm-warehouse",
     "warehouse:build:ts": "tsx scripts/warehouse-build.ts",
     "seed:engagement": "tsx scripts/seed-engagement-activity.ts",
