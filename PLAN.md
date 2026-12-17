@@ -32,9 +32,24 @@ Foreign keys ON, timestamps on every table, indexes on FK columns.
 2. Database Manager: schema + seed data; `lib/db.ts` query helpers; `lib/auth.ts` (hashPassword, verifyPassword, signJwt, verifyJwt); API route contracts in `db/API.md`.
 3. Bug Tester: test plan in `QA.md` (auth, hashing, JWT tampering/expiry, FK integrity, SQL injection, XSS); set up Vitest/Playwright once scaffold exists; review schema as soon as it lands.
 
-## Milestone 2 — local beta features (in progress via stacked PRs)
-Schema + tooling, real SQL traces, feed/search/notifications, profiles/content, media/social graph extras, **DMs + moderation** (1:1 refresh-based messages; block/mute/report), teaching UI polish, then QA catch-up. No hosting, no leaving SQLite, no realtime in this milestone.
-**Future (post-M2):** live-service overhaul (websockets/SSE for DMs and notifications) is explicitly out of scope here.
+## Milestone 2 — local beta features (stacked PRs; Anton merges)
+
+Shipped on the main feature stack (tip `cursor/m2-dms-moderation-6037` / PR #12, bases down through foundation PR #5):
+
+1. **Foundation** — migrations, `db:reset`/`db:seed`, `.nvmrc`, LICENSE, README
+2. **Traces + auth UX** — real SQL traces, session-expired banner, login/signup rate limits, safe users-table gate
+3. **Feed + search + notifications** — Following/For you + keyset load-more, FTS5 search + trending, notifications inbox
+4. **Profiles + content** — edit profile, follower lists, edit/delete posts/comments + edited label, @/# links
+5. **Media + social** — local disk uploads, reposts/quotes/bookmarks
+6. **DMs + moderation** — 1:1 refresh-based messages; block/mute/report
+
+Also in flight (sibling of traces, base foundation): **teaching + polish** (schema explorer, lessons, dark mode, shortcuts, not-found/error/loading, favicon) — PR #7.
+
+**QA catch-up** — Vitest + Playwright (desktop Chromium + mobile Pixel 5 critical flows); keep lint/build/tsc/test/e2e green; PLAN/STATUS/QA stay current.
+
+Out of scope this milestone: hosting, leaving SQLite, realtime push.
+
+**Future (post-M2) — live-service overhaul:** websockets/SSE (or similar) for DMs and notifications so clients do not rely on refresh/navigation. Explicitly deferred; local beta stays request/response + refresh.
 
 ## Milestone 3 — deployment (Deployment Engineer)
 Dockerfile + self-host prep (Deployment Engineer).

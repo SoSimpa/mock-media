@@ -1,5 +1,6 @@
 # Status
 
+- 2026-12-16 ~11:05 PM ET: QA + docs catch-up on tip of M2 stack (`cursor/m2-dms-moderation-6037` / PR #12). Adds Playwright `mobile-chrome` (Pixel 5) critical-flow project, FTS injection unit coverage, PLAN/STATUS/QA aligned to shipped stack (foundation→DMs; teaching polish still sibling PR #7). Gate: lint/build/tsc green; unit **152/152**; e2e **47 passed, 1 skipped** (rate-limit under `RATE_LIMIT_DISABLED`). Live-service/realtime remains post-M2. Do not merge without Anton.
 - 2026-12-16 ~10:50 PM ET: DMs + moderation PR in flight (branch `cursor/m2-dms-moderation-6037`, base `cursor/m2-media-social-718d` / PR #11). Ships 1:1 refresh-based DMs, block/mute/report post, real SQL traces, unit+e2e. Do not merge without Anton. Live-service/realtime deferred.
 - 2026-12-16: Plan written, stack locked (Next.js + SQLite). Milestone 1 assigned.
 - 2026-12-16 6:19 PM: UI Engineer scaffold ready (Next.js 16.5.2, App Router, TS, Tailwind 4, ESLint; build passes). Pages in progress on stub data. DB Manager + Bug Tester unblocked.

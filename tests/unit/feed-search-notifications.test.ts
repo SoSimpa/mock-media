@@ -67,6 +67,23 @@ describe('FTS5 search + trending', () => {
     expect(db.buildFtsQuery('"neo"')).toBe('neo*')
   })
 
+  it('search treats classic injection / wildcard payloads as literal FTS tokens', () => {
+    // Operators and punctuation are stripped; remaining alphanumerics become prefix terms.
+    expect(db.buildFtsQuery(`' OR '1'='1`)).toBe('or* AND 1* AND 1*')
+    expect(db.buildFtsQuery('admin\'--')).toBe('admin*')
+    expect(db.buildFtsQuery('%; DROP TABLE users;--')).toBe('drop* AND table* AND users*')
+    // Underscore is kept as an FTS token char; % and \\ are stripped.
+    expect(db.buildFtsQuery('100%_\\')).toBe('100* AND _*')
+
+    for (const q of [`' OR '1'='1`, 'admin\'--', '%_; DROP', 'sqlite*', '"quoted"']) {
+      const users = db.searchUsers(q, 1, 5)
+      expect(users.trace.sql).toMatch(/users_fts MATCH @q/)
+      expect(users.fts_query == null || !users.fts_query.includes('"')).toBe(true)
+      const posts = db.searchPosts(q, 1, 5)
+      expect(posts.trace.sql).toMatch(/posts_fts MATCH @q/)
+    }
+  })
+
   it('searches users, posts, and hashtags with MATCH traces', () => {
     const users = db.searchUsers('anton', 1, 10)
     expect(users.fts_query).toBe('anton*')
