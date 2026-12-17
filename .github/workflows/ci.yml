@@ -1,0 +1,109 @@
+# Mock Media CI — Node gates + Python/dbt/parity (PR C).
+name: CI
+
+on:
+  push:
+    branches: [main, "cursor/**"]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI: "1"
+  NEXT_TELEMETRY_DISABLED: "1"
+  JWT_SECRET: "ci-jwt-secret-mock-media-32chars-min!!"
+
+jobs:
+  node:
+    name: Node (lint · tsc · unit · e2e smoke)
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install npm deps
+        run: npm ci
+
+      - name: ESLint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Unit tests (Vitest)
+        run: npm test
+
+      - name: Production build
+        run: npm run build
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      # Full e2e suite is long on GHA; smoke + mobile-critical cover load + critical phone path.
+      # Locally: npm run build && npm run test:e2e
+      - name: Playwright e2e (smoke + mobile-critical)
+        run: npx playwright test tests/e2e/smoke.spec.ts tests/e2e/mobile-critical.spec.ts
+        env:
+          RATE_LIMIT_DISABLED: "1"
+
+  pipeline:
+    name: Pipeline (ruff · pytest · seed · dq · dbt)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install npm deps
+        run: npm ci
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: pipeline/uv.lock
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Sync pipeline deps
+        working-directory: pipeline
+        run: uv sync --extra dev
+
+      - name: Ruff
+        working-directory: pipeline
+        run: uv run ruff check src tests
+
+      - name: Pytest (unit + TS↔Python parity + Dagster defs)
+        working-directory: pipeline
+        run: uv run pytest -q
+
+      - name: Synthetic seed + DQ + dbt build
+        env:
+          DATABASE_PATH: ${{ runner.temp }}/mock-media-ci.db
+          WAREHOUSE_ROOT: ${{ runner.temp }}/warehouse
+        run: |
+          set -euo pipefail
+          npm run db:reset
+          npm run seed:views -- --count=2000 --days=14
+          npm run etl:views
+          npm run dq:views
+          npm run warehouse:build -- --full-rebuild
+          npm run etl:interest

@@ -1,7 +1,8 @@
 # Status
 
-- 2026-12-17 ~2:55 AM ET: **PR B** (#24) rebased onto PR A incremental tip — Dagster no longer force `--full-refresh`; passes `partition_date`. **Do not merge**. Tell PR C to rebase.
-- 2026-12-17 ~2:50 AM ET: **PR A** (#23) incremental warehouse fix — DuckDB `delete+insert` (drop `merge`); `--partition-date` for daily rebuilds; `--full-refresh` only on `--full-rebuild`. Idempotency tests. **Do not merge** — Anton reviews. Rebase PR B (#24) / PR C after this lands on the A tip.
+- 2026-12-17 ~3:00 AM ET: **PR C** Docker Compose + GitHub Actions (`cursor/compose-ci-7b02`) on PR B tip `9586235` (#24). Anton approves merge **after** #23+#24 land on `main`, once compose + GHA gates are green. Rebase onto `main` then merge; coordinate with merge worker. Observability/contracts/benchmarks stay queued.
+- 2026-12-17 ~2:55 AM ET: **PR B** (#24) rebased onto PR A incremental tip — Dagster no longer force `--full-refresh`; passes `partition_date`. **Do not merge**.
+- 2026-12-17 ~2:50 AM ET: **PR A** (#23) incremental warehouse fix — DuckDB `delete+insert` (drop `merge`); `--partition-date` for daily rebuilds; `--full-refresh` only on `--full-rebuild`. Idempotency tests. **Do not merge** — Anton reviews.
 - 2026-12-17 ~2:40 AM ET: **PR B** Dagster orchestration open (`cursor/dagster-orchestration-f1be` / #24) stacked on PR A (#23). Software-defined assets, daily schedule, `npm run dagster:dev`, `/learn/orchestration`. **Do not merge**.
 - 2026-12-17 ~2:15 AM ET: **PR A** Python + dbt pipeline in flight (`cursor/python-dbt-pipeline-c857`) off `main` @ `4b0b4af`. Ports etl/dq/interest to `pipeline/`, dbt-duckdb warehouse + Parquet, TS↔Python parity tests, docs + lineage screenshot. Dagster/Compose deferred to PR B/C. **Do not merge** — Anton reviews.
 - 2026-12-17 ~12:40 AM ET: Engagement insights PR stacked (`cursor/m25-engagement-insights-ec8b`). `/insights` DAU/WAU/MAU + stickiness, retention heatmap, activation funnel, Under the Hood SQL. Anton merge approval: bottom-up onto main after green (#15→#16→insights). Do not merge without verifying content on main.

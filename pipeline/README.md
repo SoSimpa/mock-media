@@ -41,4 +41,6 @@ uv run pytest
 
 Parity tests compare TypeScript vs Python rollups on the same synthetic SQLite fixture (Node must be available for the TS side). `tests/test_dagster_defs.py` covers job/graph loading; `tests/test_warehouse_incremental.py` covers partition idempotency.
 
-Compose/CI remain **PR C**.
+## Docker / CI
+
+`docker compose up --build` runs web + this pipeline (Dagster webserver + daemon). See `docs/compose.md`. GitHub Actions: `.github/workflows/ci.yml`.

@@ -1,0 +1,44 @@
+# Mock Media — Next.js web (SQLite via better-sqlite3).
+# Build: docker compose build web
+FROM node:22-bookworm-slim AS builder
+
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends build-essential python3 \
+  && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+# Dummy secret for build-time only; runtime uses JWT_SECRET from compose/env.
+ENV JWT_SECRET=compose-build-placeholder-secret-32chars-min
+ENV NEXT_TELEMETRY_DISABLED=1
+# Keep devDependencies (tsx) so compose exec can run seed scripts.
+RUN npm run build
+
+FROM node:22-bookworm-slim AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
+ENV DATABASE_PATH=/data/app.db
+ENV WAREHOUSE_ROOT=/warehouse
+
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends curl gosu \
+  && rm -rf /var/lib/apt/lists/* \
+  && mkdir -p /data /warehouse /app/uploads \
+  && chown -R node:node /data /warehouse /app
+
+COPY --from=builder --chown=node:node /app /app
+COPY scripts/docker-web-entrypoint.sh /usr/local/bin/docker-web-entrypoint.sh
+RUN chmod +x /usr/local/bin/docker-web-entrypoint.sh
+
+# Start as root so the entrypoint can chown named volumes, then drop to node.
+USER root
+EXPOSE 3000
+HEALTHCHECK --interval=15s --timeout=5s --start-period=40s --retries=5 \
+  CMD curl -fsS http://127.0.0.1:3000/ > /dev/null || exit 1
+
+# Schema + demo seed apply automatically on first empty DATABASE_PATH (lib/db.ts).
+ENTRYPOINT ["docker-web-entrypoint.sh"]
+CMD ["npx", "next", "start", "-H", "0.0.0.0", "-p", "3000"]

@@ -9,7 +9,7 @@ password hashing, SQL schemas, relational data (joins, foreign keys), and JWT pa
 - Passwords: `bcryptjs` (cost 10), salted hashes stored in `users.password_hash`
 - Auth: JWT (HS256) signed with `jose`, stored in an httpOnly cookie; secret in `.env.local` (`JWT_SECRET`)
 - Tests: Vitest (unit/API) + Playwright (UI flows)
-- Working copy: `/workspace/mock-media` (shared box). Repo: https://github.com/SoSimpa/mock-media (private), used by the Grok Build Project "Mock Media". Bots deliver via PRs on branches ui/*, db/*, qa/*. Deployment Engineer later adds Docker + self-host.
+- Working copy: `/workspace/mock-media` (shared box). Repo: https://github.com/SoSimpa/mock-media (private), used by the Grok Build Project "Mock Media". Bots deliver via PRs on branches ui/*, db/*, qa/*. **Docker Compose + GitHub Actions** land in pipeline PR C (`docker-compose.yml`, `.github/workflows/ci.yml`); Milestone 3 still covers broader self-host polish.
 
 ## Folder ownership
 - `app/` (except `app/api/`), `components/`, styles — UI Engineer
@@ -56,12 +56,12 @@ Append-only `view_events` (IntersectionObserver ingest, idempotent `event_id`), 
 
 **Pipeline stack (post-M2.5, stacked PRs — do not merge without Anton):**
 - **PR A** — Python package + dbt-duckdb + Parquet + parity tests + docs
-- **PR B** — Dagster orchestration (assets, schedule, UI) — this work
-- **PR C** — docker-compose + CI gates
+- **PR B** — Dagster orchestration (assets, schedule, UI)
+- **PR C** — docker-compose + CI gates — this work (stacked on B)
 
 **Engagement insights:** `/insights` DAU/WAU/MAU, retention, funnels (stacked PR).
 
 **Future (post-M2) — live-service overhaul:** websockets/SSE (or similar) for DMs and notifications so clients do not rely on refresh/navigation. Explicitly deferred; local beta stays request/response + refresh.
 
 ## Milestone 3 — deployment (Deployment Engineer)
-Dockerfile + self-host prep (Deployment Engineer).
+Compose + CI already in PR C (`docs/compose.md`). Broader self-host / prod hardening remains Deployment Engineer.

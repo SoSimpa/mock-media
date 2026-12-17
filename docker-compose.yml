@@ -1,0 +1,74 @@
+# Mock Media — one-command local stack (web + Dagster).
+#
+#   docker compose up --build
+#
+# Web:      http://localhost:3000  (demo users / password123; see README)
+# Dagster:  http://localhost:3001
+#
+# Shared named volumes hold SQLite + warehouse artifacts (never commit them).
+# Seeding: first web request creates schema + demo seed on an empty DB.
+# Optional synthetic views / ETL (from host with Node, or via exec):
+#   docker compose exec web npx tsx scripts/seed-view-events.ts --count=5000
+#   docker compose exec pipeline mm-etl-views
+#   docker compose exec pipeline mm-dq-views
+#   docker compose exec pipeline mm-warehouse --full-rebuild
+#
+# Override JWT: JWT_SECRET=… docker compose up
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      DATABASE_PATH: /data/app.db
+      WAREHOUSE_ROOT: /warehouse
+      JWT_SECRET: ${JWT_SECRET:-compose-dev-jwt-secret-change-me-32chars-min}
+      # Educational debug routes stay off in production images by default.
+    volumes:
+      - mm_data:/data
+      - mm_warehouse:/warehouse
+      - mm_uploads:/app/uploads
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+
+  pipeline:
+    build:
+      context: .
+      dockerfile: Dockerfile.pipeline
+    ports:
+      - "3001:3001"
+    environment:
+      DATABASE_PATH: /data/app.db
+      WAREHOUSE_ROOT: /warehouse
+      DAGSTER_HOME: /dagster_home
+      MOCK_MEDIA_SQLITE: /data/app.db
+      MOCK_MEDIA_DUCKDB: /warehouse/mock_media.duckdb
+      DAGSTER_HOST: 0.0.0.0
+      DAGSTER_PORT: "3001"
+    volumes:
+      - mm_data:/data
+      - mm_warehouse:/warehouse
+      - mm_dagster:/dagster_home
+    depends_on:
+      web:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3001/server_info"]
+      interval: 20s
+      timeout: 5s
+      retries: 8
+      start_period: 90s
+
+volumes:
+  mm_data:
+  mm_warehouse:
+  mm_uploads:
+  mm_dagster:

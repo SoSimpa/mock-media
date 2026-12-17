@@ -20,7 +20,9 @@ Vitest is restricted to `tests/unit` so it never picks up Playwright specs. Play
 
 Schema/seed checks are run against throwaway copies in `/tmp` (never against `data/app.db`).
 
-Full gate before handoff: `npm run lint`, `npm run build`, `npx tsc --noEmit`, `npm test`, `npm run test:e2e`.
+Full gate before handoff: `npm run lint`, `npm run build`, `npx tsc --noEmit`, `npm test`, `npm run test:e2e`, plus `npm run pipeline:lint`, `npm run pipeline:test`, and (after seed) `npm run dq:views` + `npm run warehouse:build`.
+
+**CI** (`.github/workflows/ci.yml`): same Node lint/tsc/unit/build; Playwright **smoke + mobile-critical** on GHA (full `test:e2e` locally — noted as slower); Python ruff + pytest (parity + Dagster); synthetic `seed:views` → ETL → DQ → dbt build. **Compose:** `docker compose up --build` (see `docs/compose.md`).
 
 ---
 
@@ -312,6 +314,7 @@ Severity: Critical / High / Medium / Low. Status: Open / Fixed / Won't fix.
 - `likePost`/`createPost`/`createComment` with a non-existent user id throw a raw `SqliteError` (FK) instead of `DbError`. Not reachable through current routes because `getViewer` re-loads the user, so it would surface as a 500 only in that edge case.
 
 ## Run log
+- 2026-12-17 ~2:45 AM ET: **PR C** Compose + CI (`cursor/compose-ci-7b02` on PR B). Added `docker-compose.yml`, `Dockerfile.web` / `Dockerfile.pipeline`, `.github/workflows/ci.yml`, `docs/compose.md`. Local gates + CI status recorded in store report `internal/pr-c-compose-ci.md`.
 - 2026-12-16 ~11:05 PM ET: QA + docs catch-up on tip `cursor/m2-dms-moderation-6037`. Added Playwright project `mobile-chrome` (Pixel 5) + `mobile-critical.spec.ts`; FTS injection unit case; port-busy probe without `ss`; PLAN/STATUS/QA Milestone 2 matrix. Gate: lint 0, build 0, `tsc --noEmit` 0, `npm test` **152/152**, `test:e2e` **47 passed / 1 skipped**.
 - 2026-12-16 6:22 PM ET: Vitest smoke 3/3 passed; Playwright smoke 2/2 passed (Chromium); `npm run build` passed.
 - 2026-12-16 6:33 PM ET: Re-test of BUG-001..006 + `PRAGMA foreign_keys` after Database Manager fixes (project renamed Mock Media, issuer `mock-media`). Added `tests/unit/auth.test.ts` and `tests/unit/db-schema.test.ts`. `npm test`: 3 files, 71/71 passed. `npm run build`: exit 0. New: BUG-008 (Low, `/\\host` avatar bypass).
