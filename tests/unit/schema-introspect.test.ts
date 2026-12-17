@@ -61,8 +61,9 @@ describe('schema introspect', () => {
       'indexes-keyset',
       'cascades',
       'view-analytics',
+      'oltp-olap-star',
     ])
-    expect(LESSONS).toHaveLength(6)
+    expect(LESSONS).toHaveLength(7)
     expect(getLesson('hashing')?.tryIt[0]?.href).toBe('/signup')
     expect(getLesson('missing')).toBeUndefined()
   })

@@ -52,6 +52,10 @@ Out of scope this milestone: hosting, leaving SQLite, realtime push.
 ### Milestone 2.5 — post view analytics (local data pipeline)
 Append-only `view_events` (IntersectionObserver ingest, idempotent `event_id`), incremental `etl:views` watermark → `post_stats_daily` / `post_stats_lifetime`, author analytics UI + public `view_count`, DQ + synthetic seed, `/learn` lesson on raw vs rollups. No SSE/websockets; keep SQLite.
 
+**Warehouse export:** `npm run warehouse:build` → DuckDB/Parquet star schema (`dim_*` / `fact_*`) under gitignored `warehouse/out/`; see `docs/warehouse.md`.
+
+**Engagement insights:** `/insights` DAU/WAU/MAU, retention, funnels (stacked PR).
+
 **Future (post-M2) — live-service overhaul:** websockets/SSE (or similar) for DMs and notifications so clients do not rely on refresh/navigation. Explicitly deferred; local beta stays request/response + refresh.
 
 ## Milestone 3 — deployment (Deployment Engineer)
