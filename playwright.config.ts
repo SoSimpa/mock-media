@@ -20,6 +20,22 @@ if (path.resolve(DATABASE_PATH).startsWith(path.resolve(__dirname, 'data'))) {
 // Full E2E suite exceeds demo login/signup windows; unit tests cover the limiter.
 process.env.RATE_LIMIT_DISABLED = process.env.RATE_LIMIT_DISABLED ?? '1'
 
+// Keep webServer + test process on the same JWT_SECRET (prefer .env.local).
+function resolveJwtSecret(): string {
+  if (process.env.JWT_SECRET && process.env.JWT_SECRET.length >= 32) return process.env.JWT_SECRET
+  try {
+    const env = fs.readFileSync(path.join(__dirname, '.env.local'), 'utf8')
+    const line = env.split('\n').find((l) => l.startsWith('JWT_SECRET='))
+    const v = line?.slice('JWT_SECRET='.length).trim().replace(/^["']|["']$/g, '')
+    if (v && v.length >= 32) return v
+  } catch {
+    /* no .env.local */
+  }
+  return 'e2e-jwt-secret-mock-media-32chars-min!!'
+}
+const JWT_SECRET = resolveJwtSecret()
+process.env.JWT_SECRET = JWT_SECRET
+
 export default defineConfig({
   testDir: './tests/e2e',
   fullyParallel: false,
@@ -59,7 +75,7 @@ export default defineConfig({
       RATE_LIMIT_DISABLED: '1',
       // Allow /dev/outbox + debug gates against `next start` (NODE_ENV=production).
       DEBUG_ENDPOINTS: '1',
-      JWT_SECRET: process.env.JWT_SECRET ?? 'e2e-jwt-secret-mock-media-32chars-min!!',
+      JWT_SECRET,
     },
   },
 })

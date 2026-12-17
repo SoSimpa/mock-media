@@ -161,15 +161,16 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     return () => mq.removeEventListener('change', onChange)
   }, [prefs.theme])
 
-  // Hydrate from API when logged in (GET syncs cookie).
+  // Hydrate from user_settings when logged in. Cookie-only responses must not
+  // overwrite local clicks (race with the mount fetch).
   useEffect(() => {
     let cancelled = false
     void (async () => {
       try {
         const res = await fetch('/api/settings/appearance', { credentials: 'same-origin', cache: 'no-store' })
         if (!res.ok || cancelled) return
-        const data = (await res.json()) as { prefs?: AppearancePrefs }
-        if (data.prefs && !cancelled) writePrefs(data.prefs)
+        const data = (await res.json()) as { prefs?: AppearancePrefs; source?: string }
+        if (data.source === 'user_settings' && data.prefs && !cancelled) writePrefs(data.prefs)
       } catch {
         /* keep cookie */
       }

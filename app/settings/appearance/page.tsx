@@ -22,7 +22,7 @@ const DENSITIES: { value: AppearanceDensity; label: string }[] = [
 ]
 
 export default function AppearanceSettingsPage() {
-  const { prefs, setPrefs, ready } = useAppearance()
+  const { prefs, setPrefs } = useAppearance()
 
   return (
     <div className="space-y-8" data-testid="appearance-settings">
@@ -39,7 +39,6 @@ export default function AppearanceSettingsPage() {
               type="button"
               data-testid={'theme-' + t.value}
               aria-pressed={prefs.theme === t.value}
-              disabled={!ready}
               onClick={() => setPrefs({ theme: t.value })}
               className={
                 'rounded-xl border px-3 py-2 text-sm font-medium ' +

@@ -33,22 +33,26 @@ test.describe('settings account + recovery + appearance', () => {
 
   test('appearance prefs set cookie and apply data attributes', async ({ page }) => {
     await page.goto('/settings/appearance')
+    await expect(page.getByTestId('appearance-settings')).toBeVisible()
     await page.getByTestId('theme-dark').click()
+    await expect(page.locator('html')).toHaveClass(/dark/)
     await page.getByTestId('text-size-l').click()
     await page.getByTestId('reduced-motion').check()
     await page.getByTestId('high-contrast').check()
     await page.getByTestId('density-compact').click()
 
-    await expect(page.locator('html')).toHaveClass(/dark/)
     await expect(page.locator('html')).toHaveAttribute('data-text-size', 'l')
     await expect(page.locator('html')).toHaveAttribute('data-density', 'compact')
     await expect(page.locator('html')).toHaveClass(/reduced-motion/)
     await expect(page.locator('html')).toHaveClass(/high-contrast/)
 
-    const cookies = await page.context().cookies()
-    const prefs = cookies.find((c) => c.name === 'mm_prefs')
-    expect(prefs?.value).toBeTruthy()
-    expect(decodeURIComponent(prefs!.value)).toContain('theme=dark')
+    await expect
+      .poll(async () => {
+        const cookies = await page.context().cookies()
+        const prefs = cookies.find((c) => c.name === 'mm_prefs')
+        return prefs ? decodeURIComponent(prefs.value) : ''
+      })
+      .toContain('theme=dark')
   })
 
   test('change username requires password and updates session', async ({ page }) => {
