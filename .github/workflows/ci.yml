@@ -39,11 +39,12 @@ jobs:
       - name: Typecheck
         run: npx tsc --noEmit
 
-      - name: Unit tests (Vitest)
-        run: npm test
-
+      # api-security Vitest suite needs a production build (.next/BUILD_ID).
       - name: Production build
         run: npm run build
+
+      - name: Unit tests (Vitest)
+        run: npm test
 
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
