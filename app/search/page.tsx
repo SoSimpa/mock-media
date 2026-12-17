@@ -199,7 +199,9 @@ function SearchInner({ initialQ }: { initialQ: string }) {
               <ul className="flex flex-wrap gap-2">
                 {hashtags.map((h) => (
                   <li key={h.id} className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm">
-                    <span className="font-medium text-[#18453B]">#{h.tag}</span>
+                    <Link href={'/hashtag/' + encodeURIComponent(h.tag)} className="font-medium text-[#18453B] hover:underline">
+                      #{h.tag}
+                    </Link>
                     <span className="ml-2 text-xs text-slate-500">{h.post_count} posts</span>
                   </li>
                 ))}

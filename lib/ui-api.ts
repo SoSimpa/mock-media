@@ -236,9 +236,53 @@ export const api = {
     return { data: r.profile, trace: normalizeTrace(r.trace) }
   },
 
+  async updateProfile(
+    username: string,
+    input: { display_name: string; bio: string | null; avatar_url: string | null },
+  ): Promise<{ profile: ProfileView; trace: QueryTrace[] }> {
+    const r = await request<{ profile: ProfileView; trace?: unknown }>('/users/' + enc(username), {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    })
+    return { profile: r.profile, trace: normalizeTrace(r.trace) }
+  },
+
   async getUserPosts(username: string): Promise<Traced<PostView[]>> {
     const r = await request<{ posts: PostView[]; trace?: unknown }>('/users/' + enc(username) + '/posts?trace=1')
     return { data: r.posts ?? [], trace: normalizeTrace(r.trace) }
+  },
+
+  async getFollowers(username: string): Promise<Traced<SuggestedUser[]>> {
+    const r = await request<{ users: SuggestedUser[]; trace?: unknown }>(
+      '/users/' + enc(username) + '/followers?trace=1',
+    )
+    return { data: r.users ?? [], trace: normalizeTrace(r.trace) }
+  },
+
+  async getFollowing(username: string): Promise<Traced<SuggestedUser[]>> {
+    const r = await request<{ users: SuggestedUser[]; trace?: unknown }>(
+      '/users/' + enc(username) + '/following?trace=1',
+    )
+    return { data: r.users ?? [], trace: normalizeTrace(r.trace) }
+  },
+
+  async getHashtagPosts(
+    tag: string,
+    opts: { limit?: number; cursor?: string | null } = {},
+  ): Promise<Traced<PostView[]> & { tag: string; next_cursor: string | null }> {
+    const params = new URLSearchParams()
+    params.set('limit', String(opts.limit ?? 20))
+    params.set('trace', '1')
+    if (opts.cursor) params.set('cursor', opts.cursor)
+    const r = await request<{ tag: string; posts: PostView[]; next_cursor: string | null; trace?: unknown }>(
+      '/hashtags/' + enc(tag) + '/posts?' + params.toString(),
+    )
+    return {
+      data: r.posts ?? [],
+      tag: r.tag ?? tag,
+      next_cursor: r.next_cursor ?? null,
+      trace: normalizeTrace(r.trace),
+    }
   },
 
   async getPost(postId: number): Promise<Traced<PostView>> {
@@ -256,6 +300,15 @@ export const api = {
     return r.post
   },
 
+  /** PATCH /api/posts/:id (author only). Sets edited_at. */
+  async updatePost(postId: number, body: string): Promise<{ post: PostView; trace: QueryTrace[] }> {
+    const r = await request<{ post: PostView; trace?: unknown }>('/posts/' + postId, {
+      method: 'PATCH',
+      body: JSON.stringify({ body }),
+    })
+    return { post: r.post, trace: normalizeTrace(r.trace) }
+  },
+
   /** POST /api/posts/:id/comments. parent_comment_id null = top-level comment; otherwise a reply on the same post. */
   async addComment(
     postId: number,
@@ -267,6 +320,23 @@ export const api = {
       body: JSON.stringify({ body, parent_comment_id: parentCommentId }),
     })
     return { comment: r.comment, trace: normalizeTrace(r.trace) }
+  },
+
+  /** PATCH /api/comments/:id (author only). Sets edited_at. */
+  async updateComment(commentId: number, body: string): Promise<{ comment: CommentView; trace: QueryTrace[] }> {
+    const r = await request<{ comment: CommentView; trace?: unknown }>('/comments/' + commentId, {
+      method: 'PATCH',
+      body: JSON.stringify({ body }),
+    })
+    return { comment: r.comment, trace: normalizeTrace(r.trace) }
+  },
+
+  /** DELETE /api/comments/:id (author only). Nested replies cascade. */
+  async deleteComment(commentId: number): Promise<{ ok: boolean; post_id: number; trace: QueryTrace[] }> {
+    const r = await request<{ ok: boolean; post_id: number; trace?: unknown }>('/comments/' + commentId, {
+      method: 'DELETE',
+    })
+    return { ok: r.ok, post_id: r.post_id, trace: normalizeTrace(r.trace) }
   },
 
   /** DELETE /api/posts/:id (author only). Includes real CASCADE traces from the server. */

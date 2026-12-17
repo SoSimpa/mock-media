@@ -108,7 +108,12 @@ export default function PostPage({ params }: { params: Promise<{ id: string }> }
       {error && <p className="text-sm text-rose-600">{error}</p>}
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" data-testid="comment-list">
         <h2 className="border-b border-slate-100 px-4 py-3 text-sm font-semibold">{comments.length} comment{comments.length === 1 ? '' : 's'}</h2>
-        <CommentThread comments={comments} onReply={reply} />
+        <CommentThread
+          comments={comments}
+          onReply={reply}
+          onUpdated={(updated) => setComments((prev) => prev.map((c) => (c.id === updated.id ? updated : c)))}
+          onDeleted={() => setLocalVersion((v) => v + 1)}
+        />
       </section>
     </div>
   )

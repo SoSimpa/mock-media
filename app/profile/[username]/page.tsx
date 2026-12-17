@@ -11,11 +11,17 @@ import type { PostView, ProfileView, QueryTrace } from '@/lib/ui-types'
 
 export default function ProfilePage({ params }: { params: Promise<{ username: string }> }) {
   const { username } = use(params)
-  const { user, authReady, dataVersion, bumpData, setActionTraces, setHoodOpen } = useApp()
+  const { user, authReady, dataVersion, bumpData, refreshUser, setActionTraces, setHoodOpen } = useApp()
   const [profile, setProfile] = useState<ProfileView | null>(null)
   const [posts, setPosts] = useState<PostView[]>([])
   const [traces, setTraces] = useState<QueryTrace[]>([])
   const [notFound, setNotFound] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const [displayName, setDisplayName] = useState('')
+  const [bio, setBio] = useState('')
+  const [avatarUrl, setAvatarUrl] = useState('')
+  const [editBusy, setEditBusy] = useState(false)
+  const [editError, setEditError] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     const api = getApi()
@@ -23,6 +29,9 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
       const [p, up, users] = await Promise.all([api.getProfile(username), api.getUserPosts(username), api.inspectUsersTable()])
       setProfile(p.data)
       setPosts(up.data)
+      setDisplayName(p.data.user.display_name)
+      setBio(p.data.user.bio ?? '')
+      setAvatarUrl(p.data.user.avatar_url ?? '')
       const row = users?.rows.find((r) => r.username === username.toLowerCase())
       setTraces([
         ...p.trace,
@@ -48,6 +57,30 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
     setActionTraces(result.trace)
     setHoodOpen(true)
     bumpData()
+  }
+
+  async function saveProfile(e: React.FormEvent) {
+    e.preventDefault()
+    if (!profile) return
+    setEditBusy(true)
+    setEditError(null)
+    try {
+      const result = await getApi().updateProfile(profile.user.username, {
+        display_name: displayName,
+        bio: bio.trim() ? bio : null,
+        avatar_url: avatarUrl.trim() ? avatarUrl.trim() : null,
+      })
+      setProfile(result.profile)
+      setActionTraces(result.trace)
+      setHoodOpen(true)
+      setEditing(false)
+      await refreshUser()
+      bumpData()
+    } catch (err) {
+      setEditError(err instanceof Error ? err.message : 'Could not save profile.')
+    } finally {
+      setEditBusy(false)
+    }
   }
 
   if (notFound) {
@@ -79,23 +112,119 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
                   {profile.is_following ? 'Following' : 'Follow'}
                 </button>
               )}
-              {profile.is_me && <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">This is you</span>}
+              {profile.is_me && (
+                <div className="flex items-center gap-2">
+                  <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">This is you</span>
+                  <button
+                    type="button"
+                    data-testid="edit-profile-button"
+                    onClick={() => {
+                      setDisplayName(profile.user.display_name)
+                      setBio(profile.user.bio ?? '')
+                      setAvatarUrl(profile.user.avatar_url ?? '')
+                      setEditError(null)
+                      setEditing((v) => !v)
+                    }}
+                    className="rounded-full border border-slate-300 px-4 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    {editing ? 'Cancel' : 'Edit profile'}
+                  </button>
+                </div>
+              )}
             </div>
-            <h1 className="mt-3 text-xl font-bold">{profile.user.display_name}</h1>
-            <div className="text-sm text-slate-500">@{profile.user.username}</div>
-            {profile.user.bio && <p className="mt-2 text-[15px]">{profile.user.bio}</p>}
-            <div className="mt-2 flex items-center gap-1.5 text-xs text-slate-500">
-              <CalendarDays size={14} /> Joined {new Date(profile.user.created_at).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'America/Detroit' })}
-            </div>
+            {editing && profile.is_me ? (
+              <form onSubmit={saveProfile} className="mt-4 space-y-3" data-testid="edit-profile-form">
+                <label className="block text-sm">
+                  <span className="font-medium text-slate-700">Display name</span>
+                  <input
+                    name="display_name"
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    maxLength={50}
+                    required
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-[#18453B]"
+                  />
+                </label>
+                <label className="block text-sm">
+                  <span className="font-medium text-slate-700">Bio</span>
+                  <textarea
+                    name="bio"
+                    value={bio}
+                    onChange={(e) => setBio(e.target.value)}
+                    maxLength={280}
+                    rows={3}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-[#18453B]"
+                  />
+                </label>
+                <label className="block text-sm">
+                  <span className="font-medium text-slate-700">Avatar URL</span>
+                  <input
+                    name="avatar_url"
+                    value={avatarUrl}
+                    onChange={(e) => setAvatarUrl(e.target.value)}
+                    placeholder="https://… or /path.png"
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-[#18453B]"
+                  />
+                  <span className="mt-1 block text-xs text-slate-500">
+                    URL or site-relative path. Binary image upload lands in the media PR.
+                  </span>
+                </label>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="submit"
+                    disabled={editBusy || !displayName.trim()}
+                    className="rounded-xl bg-[#18453B] px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
+                  >
+                    Save
+                  </button>
+                  {editError && (
+                    <p role="alert" className="text-sm text-rose-600">
+                      {editError}
+                    </p>
+                  )}
+                </div>
+              </form>
+            ) : (
+              <>
+                <h1 className="mt-3 text-xl font-bold">{profile.user.display_name}</h1>
+                <div className="text-sm text-slate-500">@{profile.user.username}</div>
+                {profile.user.bio && <p className="mt-2 text-[15px]">{profile.user.bio}</p>}
+                <div className="mt-2 flex items-center gap-1.5 text-xs text-slate-500">
+                  <CalendarDays size={14} /> Joined {new Date(profile.user.created_at).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'America/Detroit' })}
+                </div>
+              </>
+            )}
             <div className="mt-3 flex gap-5 text-sm">
               <span><b>{profile.post_count}</b> <span className="text-slate-500">posts</span></span>
-              <span><b>{profile.following_count}</b> <span className="text-slate-500">following</span></span>
-              <span><b>{profile.follower_count}</b> <span className="text-slate-500">followers</span></span>
+              <Link
+                href={'/profile/' + profile.user.username + '/following'}
+                className="hover:underline"
+                data-testid="following-count-link"
+              >
+                <b>{profile.following_count}</b> <span className="text-slate-500">following</span>
+              </Link>
+              <Link
+                href={'/profile/' + profile.user.username + '/followers'}
+                className="hover:underline"
+                data-testid="followers-count-link"
+              >
+                <b>{profile.follower_count}</b> <span className="text-slate-500">followers</span>
+              </Link>
             </div>
           </div>
         </section>
       )}
-      {posts.map((p) => <PostCard key={p.id + '-' + p.like_count} post={p} onDeleted={(id) => { setPosts((prev) => prev.filter((x) => x.id !== id)); setProfile((prev) => (prev ? { ...prev, post_count: Math.max(0, prev.post_count - 1) } : prev)) }} />)}
+      {posts.map((p) => (
+        <PostCard
+          key={p.id + '-' + p.like_count + '-' + (p.edited_at ?? '')}
+          post={p}
+          onChange={(updated) => setPosts((prev) => prev.map((x) => (x.id === updated.id ? updated : x)))}
+          onDeleted={(id) => {
+            setPosts((prev) => prev.filter((x) => x.id !== id))
+            setProfile((prev) => (prev ? { ...prev, post_count: Math.max(0, prev.post_count - 1) } : prev))
+          }}
+        />
+      ))}
       {profile && posts.length === 0 && <p className="rounded-2xl border border-dashed border-slate-300 p-8 text-center text-slate-500">No posts yet.</p>}
     </div>
   )

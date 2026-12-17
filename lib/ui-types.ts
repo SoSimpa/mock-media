@@ -57,6 +57,7 @@ export interface PostView {
   id: number
   body: string
   created_at: string
+  edited_at: string | null
   author: PublicUser
   like_count: number
   comment_count: number
@@ -69,6 +70,7 @@ export interface CommentView {
   parent_comment_id: number | null
   body: string
   created_at: string
+  edited_at: string | null
   author: PublicUser
 }
 

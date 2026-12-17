@@ -260,12 +260,16 @@ describe('logout and me', () => {
 describe('authorization', () => {
   const mutations: [string, string, unknown?][] = [
     ['POST', '/api/posts', { body: 'x' }],
+    ['PATCH', '/api/posts/1', { body: 'x' }],
     ['DELETE', '/api/posts/1'],
     ['POST', '/api/posts/1/comments', { body: 'x' }],
+    ['PATCH', '/api/comments/1', { body: 'x' }],
+    ['DELETE', '/api/comments/1'],
     ['PUT', '/api/posts/1/like'],
     ['DELETE', '/api/posts/1/like'],
     ['PUT', '/api/users/maya_chen/follow'],
     ['DELETE', '/api/users/maya_chen/follow'],
+    ['PATCH', '/api/users/alice_sec', { display_name: 'A', bio: null, avatar_url: null }],
   ]
 
   it('unauthenticated mutations return 401', async () => {
