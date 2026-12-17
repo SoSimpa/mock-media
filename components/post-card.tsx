@@ -7,7 +7,6 @@ import { Avatar, timeAgo } from './ui'
 import { useApp } from './providers'
 import { ConfirmDialog } from './confirm-dialog'
 import { getApi } from '@/lib/ui-api'
-import { deletePostTraces } from '@/lib/ui-traces'
 import type { PostView } from '@/lib/ui-types'
 
 export function PostCard({
@@ -38,8 +37,12 @@ export function PostCard({
     setLiked(next)
     setCount((c) => c + (next ? 1 : -1))
     try {
-      await getApi().setLike(post.id, next)
-      onChange?.({ ...post, liked_by_me: next, like_count: count + (next ? 1 : -1) })
+      const result = await getApi().setLike(post.id, next)
+      setLiked(result.liked_by_me)
+      setCount(result.like_count)
+      setActionTraces(result.trace)
+      setHoodOpen(true)
+      onChange?.({ ...post, liked_by_me: result.liked_by_me, like_count: result.like_count })
     } catch {
       setLiked(!next)
       setCount((c) => c + (next ? -1 : 1))
@@ -53,8 +56,8 @@ export function PostCard({
     setDeleting(true)
     setDeleteError(null)
     try {
-      await getApi().deletePost(post.id)
-      setActionTraces(deletePostTraces({ ...post, like_count: count }, user.id))
+      const result = await getApi().deletePost(post.id)
+      setActionTraces(result.trace)
       setConfirmOpen(false)
       setHoodOpen(true)
       onDeleted?.(post.id)

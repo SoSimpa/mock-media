@@ -134,13 +134,28 @@ export const SQL = {
     "WHERE p.id = @post_id",
   ].join("\n"),
 
+  /**
+   * Comment thread via recursive CTE: roots first, then replies nested under parents
+   * (ORDER BY path). Depth is included for the Under the Hood panel.
+   */
   postComments: [
-    "SELECT c.id, c.post_id, c.parent_comment_id, c.body, c.created_at,",
-    `  ${PUBLIC_USER_COLS}`,
-    "FROM comments c",
-    "JOIN users u ON u.id = c.author_id",
-    "WHERE c.post_id = @post_id",
-    "ORDER BY c.created_at ASC, c.id ASC",
+    "WITH RECURSIVE thread AS (",
+    "  SELECT c.id, c.post_id, c.parent_comment_id, c.body, c.created_at, c.author_id,",
+    "         0 AS depth, printf('%012d', c.id) AS path",
+    "  FROM comments c",
+    "  WHERE c.post_id = @post_id AND c.parent_comment_id IS NULL",
+    "  UNION ALL",
+    "  SELECT c.id, c.post_id, c.parent_comment_id, c.body, c.created_at, c.author_id,",
+    "         t.depth + 1, t.path || '/' || printf('%012d', c.id)",
+    "  FROM comments c",
+    "  JOIN thread t ON c.parent_comment_id = t.id AND c.post_id = t.post_id",
+    ")",
+    "SELECT t.id, t.post_id, t.parent_comment_id, t.body, t.created_at,",
+    `  ${PUBLIC_USER_COLS},`,
+    "  t.depth",
+    "FROM thread t",
+    "JOIN users u ON u.id = t.author_id",
+    "ORDER BY t.path",
   ].join("\n"),
 
   commentById: [
@@ -201,6 +216,10 @@ export const SQL = {
   insertUser: "INSERT INTO users (username, email, password_hash, display_name) VALUES (@username, @email, @password_hash, @display_name)",
 
   inspectUsersTable: "SELECT id, username, email, password_hash, display_name, created_at FROM users ORDER BY id",
+  inspectOwnUserRow:
+    "SELECT id, username, email, password_hash, display_name, created_at FROM users WHERE id = @id",
+  countLikesOnPost: "SELECT COUNT(*) AS n FROM likes WHERE post_id = @post_id",
+  countCommentsOnPost: "SELECT COUNT(*) AS n FROM comments WHERE post_id = @post_id",
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -303,7 +322,8 @@ function postRows(sql: string, params: Record<string, unknown>) {
 }
 
 /* Comment column order: 0 c.id, 1 c.post_id, 2 parent_comment_id, 3 c.body, 4 c.created_at,
- * 5 u.id, 6 u.username, 7 u.display_name, 8 u.bio, 9 u.avatar_url, 10 u.created_at */
+ * 5 u.id, 6 u.username, 7 u.display_name, 8 u.bio, 9 u.avatar_url, 10 u.created_at,
+ * optional 11 depth (recursive CTE thread query). */
 function commentRows(sql: string, params: Record<string, unknown>) {
   const stmt = getDb().prepare(sql).raw(true);
   const columns = stmt.columns().map((c, i) => (i === 5 ? "author_id" : i === 10 ? "author_created_at" : c.name));
@@ -440,7 +460,18 @@ export function getPost(postId: number, viewerId: Viewer): { post: PostView | nu
 export function getComments(postId: number): { comments: CommentView[]; trace: QueryTrace } {
   const params = { post_id: postId };
   const { comments, raw, columns } = commentRows(SQL.postComments, params);
-  return { comments, trace: { label: "Post comments", sql: SQL.postComments, params, columns, rows: raw } };
+  return {
+    comments,
+    trace: {
+      label: "Comment thread (recursive CTE)",
+      sql: SQL.postComments,
+      params,
+      columns,
+      rows: raw,
+      note:
+        "Parents are listed first; each reply follows its parent via the path key. depth is 0 for top-level comments.",
+    },
+  };
 }
 
 export function listUsers(viewerId: Viewer): { users: SuggestedUser[]; trace: QueryTrace } {
@@ -512,13 +543,67 @@ export function createPost(authorId: number, body: string): PostView {
   return getPost(Number(info.lastInsertRowid), authorId).post!;
 }
 
-/** Returns 'deleted', 'not_found', or 'forbidden'. */
-export function deletePost(postId: number, requesterId: number): "deleted" | "not_found" | "forbidden" {
-  const row = getDb().prepare(SQL.postAuthor).get({ post_id: postId }) as { author_id: number } | undefined;
-  if (!row) return "not_found";
-  if (row.author_id !== requesterId) return "forbidden";
-  getDb().prepare(SQL.deletePost).run({ post_id: postId, author_id: requesterId });
-  return "deleted";
+export type DeletePostResult =
+  | { status: "not_found" }
+  | { status: "forbidden" }
+  | { status: "deleted"; trace: QueryTrace[] };
+
+/** Delete a post owned by requesterId. Counts likes/comments before DELETE for the CASCADE trace. */
+export function deletePost(postId: number, requesterId: number): DeletePostResult {
+  const db = getDb();
+  const row = db.prepare(SQL.postAuthor).get({ post_id: postId }) as { author_id: number } | undefined;
+  if (!row) return { status: "not_found" };
+  if (row.author_id !== requesterId) return { status: "forbidden" };
+
+  const likesRemoved = (db.prepare(SQL.countLikesOnPost).get({ post_id: postId }) as { n: number }).n;
+  const commentsRemoved = (db.prepare(SQL.countCommentsOnPost).get({ post_id: postId }) as { n: number }).n;
+  const info = db.prepare(SQL.deletePost).run({ post_id: postId, author_id: requesterId });
+  if (info.changes !== 1) return { status: "not_found" };
+
+  const params = { post_id: postId, author_id: requesterId };
+  return {
+    status: "deleted",
+    trace: [
+      {
+        label: "Delete post #" + postId,
+        sql:
+          "-- 1. Ownership check\n" +
+          SQL.postAuthor +
+          ";\n\n-- 2. Delete (author_id guard repeated)\n" +
+          SQL.deletePost +
+          ";",
+        params,
+        columns: ["post_id", "author_id", "changes"],
+        rows: [{ post_id: postId, author_id: requesterId, changes: info.changes }],
+        note: "Only the author can delete. The DELETE repeats the author_id check.",
+      },
+      {
+        label: "ON DELETE CASCADE: rows removed with the post",
+        sql:
+          "-- Foreign keys (PRAGMA foreign_keys = ON):\n" +
+          "--   likes.post_id    REFERENCES posts(id) ON DELETE CASCADE\n" +
+          "--   comments.post_id REFERENCES posts(id) ON DELETE CASCADE\n\n" +
+          "-- Counts taken immediately before DELETE (actual rows SQLite cascades):\n" +
+          SQL.countLikesOnPost +
+          ";\n" +
+          SQL.countCommentsOnPost +
+          ";",
+        params: { post_id: postId },
+        columns: ["table", "rows_removed", "removed_by"],
+        rows: [
+          { table: "posts", rows_removed: 1, removed_by: "DELETE statement" },
+          { table: "likes", rows_removed: likesRemoved, removed_by: "ON DELETE CASCADE" },
+          { table: "comments", rows_removed: commentsRemoved, removed_by: "ON DELETE CASCADE" },
+        ],
+        note:
+          "likes_removed=" +
+          likesRemoved +
+          ", comments_removed=" +
+          commentsRemoved +
+          " (includes threaded replies). Cascades keep the database consistent without extra application DELETEs.",
+      },
+    ],
+  };
 }
 
 export function createComment(
@@ -526,7 +611,7 @@ export function createComment(
   authorId: number,
   body: string,
   parentCommentId: number | null = null,
-): CommentView {
+): { comment: CommentView; trace: QueryTrace[] } {
   const text = checkBody(body);
   if (!postExists(postId)) throw new DbError("NOT_FOUND", "Post not found");
   if (parentCommentId !== null) {
@@ -535,14 +620,37 @@ export function createComment(
       throw new DbError("VALIDATION_ERROR", "Parent comment must belong to the same post", "parent_comment_id");
     }
   }
-  const info = mapConstraintErrors(
-    () =>
-      getDb()
-        .prepare(SQL.insertComment)
-        .run({ post_id: postId, author_id: authorId, parent_comment_id: parentCommentId, body: text }),
-    "Post not found",
-  );
-  return commentRows(SQL.commentById, { comment_id: Number(info.lastInsertRowid) }).comments[0];
+  const insertParams = { post_id: postId, author_id: authorId, parent_comment_id: parentCommentId, body: text };
+  const info = mapConstraintErrors(() => getDb().prepare(SQL.insertComment).run(insertParams), "Post not found");
+  const commentId = Number(info.lastInsertRowid);
+  const { comments, raw, columns } = commentRows(SQL.commentById, { comment_id: commentId });
+  const comment = comments[0];
+  const thread = getComments(postId);
+
+  const insertSql =
+    (parentCommentId !== null
+      ? "-- Parent must belong to the same post:\n" + SQL.commentPost + ";\n\n"
+      : "") +
+    SQL.insertComment;
+
+  return {
+    comment,
+    trace: [
+      {
+        label: parentCommentId !== null ? "Insert reply to comment #" + parentCommentId : "Insert top-level comment",
+        sql: insertSql,
+        params: insertParams,
+        columns,
+        rows: raw,
+        note:
+          "parent_comment_id is a self-referencing FK (NULL for top-level). author_id comes from the verified session, never the request body.",
+      },
+      {
+        ...thread.trace,
+        label: "Comment thread after insert (recursive CTE)",
+      },
+    ],
+  };
 }
 
 function likeCount(postId: number) {
@@ -551,14 +659,52 @@ function likeCount(postId: number) {
 
 export function likePost(userId: number, postId: number) {
   if (!postExists(postId)) throw new DbError("NOT_FOUND", "Post not found");
-  mapConstraintErrors(() => getDb().prepare(SQL.likePost).run({ user_id: userId, post_id: postId }), "Post not found");
-  return { post_id: postId, liked_by_me: true, like_count: likeCount(postId) };
+  const params = { user_id: userId, post_id: postId };
+  const info = mapConstraintErrors(() => getDb().prepare(SQL.likePost).run(params), "Post not found");
+  const like_count = likeCount(postId);
+  return {
+    post_id: postId,
+    liked_by_me: true,
+    like_count,
+    trace: [
+      {
+        label: "Like post #" + postId,
+        sql: SQL.likePost,
+        params,
+        columns: ["user_id", "post_id", "changes", "like_count"],
+        rows: [{ user_id: userId, post_id: postId, changes: info.changes, like_count }],
+        note:
+          info.changes === 0
+            ? "ON CONFLICT DO NOTHING: already liked (idempotent). like_count unchanged."
+            : "INSERT added one likes row. like_count is COUNT(*) after the write.",
+      },
+    ] satisfies QueryTrace[],
+  };
 }
 
 export function unlikePost(userId: number, postId: number) {
   if (!postExists(postId)) throw new DbError("NOT_FOUND", "Post not found");
-  mapConstraintErrors(() => getDb().prepare(SQL.unlikePost).run({ user_id: userId, post_id: postId }), "Post not found");
-  return { post_id: postId, liked_by_me: false, like_count: likeCount(postId) };
+  const params = { user_id: userId, post_id: postId };
+  const info = mapConstraintErrors(() => getDb().prepare(SQL.unlikePost).run(params), "Post not found");
+  const like_count = likeCount(postId);
+  return {
+    post_id: postId,
+    liked_by_me: false,
+    like_count,
+    trace: [
+      {
+        label: "Unlike post #" + postId,
+        sql: SQL.unlikePost,
+        params,
+        columns: ["user_id", "post_id", "changes", "like_count"],
+        rows: [{ user_id: userId, post_id: postId, changes: info.changes, like_count }],
+        note:
+          info.changes === 0
+            ? "No matching likes row (idempotent unlike)."
+            : "DELETE removed the likes row. like_count is COUNT(*) after the write.",
+      },
+    ] satisfies QueryTrace[],
+  };
 }
 
 function followerCount(userId: number) {
@@ -574,14 +720,49 @@ function followTarget(followerId: number, username: string) {
 
 export function followUser(followerId: number, username: string) {
   const target = followTarget(followerId, username);
-  mapConstraintErrors(() => getDb().prepare(SQL.followUser).run({ follower_id: followerId, followee_id: target.id }), "User not found");
-  return { username: target.username, is_following: true, follower_count: followerCount(target.id) };
+  const params = { follower_id: followerId, followee_id: target.id };
+  const info = mapConstraintErrors(() => getDb().prepare(SQL.followUser).run(params), "User not found");
+  const follower_count = followerCount(target.id);
+  return {
+    username: target.username,
+    is_following: true,
+    follower_count,
+    trace: [
+      {
+        label: "Follow @" + target.username,
+        sql: SQL.followUser,
+        params,
+        columns: ["follower_id", "followee_id", "changes", "follower_count"],
+        rows: [{ ...params, changes: info.changes, follower_count }],
+        note:
+          info.changes === 0
+            ? "ON CONFLICT DO NOTHING: already following (idempotent)."
+            : "INSERT added a follows row.",
+      },
+    ] satisfies QueryTrace[],
+  };
 }
 
 export function unfollowUser(followerId: number, username: string) {
   const target = followTarget(followerId, username);
-  mapConstraintErrors(() => getDb().prepare(SQL.unfollowUser).run({ follower_id: followerId, followee_id: target.id }), "User not found");
-  return { username: target.username, is_following: false, follower_count: followerCount(target.id) };
+  const params = { follower_id: followerId, followee_id: target.id };
+  const info = mapConstraintErrors(() => getDb().prepare(SQL.unfollowUser).run(params), "User not found");
+  const follower_count = followerCount(target.id);
+  return {
+    username: target.username,
+    is_following: false,
+    follower_count,
+    trace: [
+      {
+        label: "Unfollow @" + target.username,
+        sql: SQL.unfollowUser,
+        params,
+        columns: ["follower_id", "followee_id", "changes", "follower_count"],
+        rows: [{ ...params, changes: info.changes, follower_count }],
+        note: info.changes === 0 ? "No matching follows row (idempotent unfollow)." : "DELETE removed the follows row.",
+      },
+    ] satisfies QueryTrace[],
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -634,6 +815,33 @@ export function inspectUsersTable(): QueryTrace {
     params: {},
     columns: rows[0] ? Object.keys(rows[0]) : [],
     rows,
-    note: "Only bcrypt hashes are stored, never plaintext passwords.",
+    note: "Only bcrypt hashes are stored, never plaintext passwords. Full table requires DEBUG_ENDPOINTS=1 (dev only).",
+  };
+}
+
+/** Own-row educational view: password_hash for the logged-in user only (local/dev path). */
+export function inspectOwnUserRow(userId: number): QueryTrace {
+  const rows = getDb().prepare(SQL.inspectOwnUserRow).all({ id: userId }) as Record<string, unknown>[];
+  return {
+    label: "Your users-table row (stored password hash)",
+    sql: SQL.inspectOwnUserRow,
+    params: { id: userId },
+    columns: rows[0] ? Object.keys(rows[0]) : ["id", "username", "email", "password_hash", "display_name", "created_at"],
+    rows,
+    note:
+      "Local/dev only: you see your own row so Under the Hood can show the stored bcrypt hash without DEBUG_ENDPOINTS. Never enabled in production; never returns other users' hashes.",
+  };
+}
+
+/** Message when neither DEBUG_ENDPOINTS nor a session is available (still non-production). */
+export function usersTableUnavailableTrace(): QueryTrace {
+  return {
+    label: "users table (gated)",
+    sql: SQL.inspectUsersTable,
+    params: {},
+    columns: [],
+    rows: [],
+    note:
+      "Set DEBUG_ENDPOINTS=1 in .env.local (never in production) to inspect the full users table, or log in to see your own stored password_hash row.",
   };
 }

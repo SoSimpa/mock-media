@@ -11,7 +11,7 @@ import type { PostView, ProfileView, QueryTrace } from '@/lib/ui-types'
 
 export default function ProfilePage({ params }: { params: Promise<{ username: string }> }) {
   const { username } = use(params)
-  const { user, authReady, dataVersion, bumpData } = useApp()
+  const { user, authReady, dataVersion, bumpData, setActionTraces, setHoodOpen } = useApp()
   const [profile, setProfile] = useState<ProfileView | null>(null)
   const [posts, setPosts] = useState<PostView[]>([])
   const [traces, setTraces] = useState<QueryTrace[]>([])
@@ -44,7 +44,9 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
 
   async function toggleFollow() {
     if (!profile || !user) return
-    await getApi().setFollow(profile.user.username, !profile.is_following)
+    const result = await getApi().setFollow(profile.user.username, !profile.is_following)
+    setActionTraces(result.trace)
+    setHoodOpen(true)
     bumpData()
   }
 

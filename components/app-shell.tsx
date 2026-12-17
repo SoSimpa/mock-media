@@ -9,9 +9,10 @@ import { Avatar } from './ui'
 import { getApi } from '@/lib/ui-api'
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { user, authReady, hoodOpen, setHoodOpen, refreshUser, bumpData } = useApp()
+  const { user, authReady, hoodOpen, setHoodOpen, refreshUser, bumpData, jwt } = useApp()
   const pathname = usePathname()
   const router = useRouter()
+  const sessionExpired = authReady && jwt?.token_state === 'expired'
 
   const nav = [
     { href: '/feed', label: 'Feed', icon: Home },
@@ -82,6 +83,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </header>
+
+      {sessionExpired && (
+        <div
+          role="alert"
+          data-testid="session-expired-banner"
+          className="border-b border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900"
+        >
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
+            <span>Your session has expired. Please log in again to keep posting, liking, and following.</span>
+            <Link href="/login" className="rounded-lg bg-rose-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-800">
+              Log in again
+            </Link>
+          </div>
+        </div>
+      )}
 
       <main className="mx-auto max-w-6xl px-4 pb-24 pt-6 md:pb-10">{children}</main>
 

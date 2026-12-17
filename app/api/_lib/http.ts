@@ -19,6 +19,7 @@ export type ErrorCode =
   | "FORBIDDEN"
   | "NOT_FOUND"
   | "CONFLICT"
+  | "RATE_LIMITED"
   | "INTERNAL";
 
 const STATUS: Record<ErrorCode, number> = {
@@ -28,6 +29,7 @@ const STATUS: Record<ErrorCode, number> = {
   FORBIDDEN: 403,
   NOT_FOUND: 404,
   CONFLICT: 409,
+  RATE_LIMITED: 429,
   INTERNAL: 500,
 };
 
@@ -41,6 +43,8 @@ export function apiError(code: ErrorCode, message: string, field?: string): Next
 
 export const notFound = () => apiError("NOT_FOUND", "Not found");
 export const unauthenticated = () => apiError("UNAUTHENTICATED", "Authentication required");
+export const sessionExpired = () =>
+  apiError("UNAUTHENTICATED", "Your session has expired. Please log in again.");
 
 /** Convert thrown errors (DbError, bad JSON) into the contract's error shape. */
 export function handleError(err: unknown): NextResponse {
@@ -151,6 +155,23 @@ export async function getViewer(req: Request): Promise<Viewer | null> {
   const user = getUserById(result.userId);
   if (!user) return null;
   return { id: user.id, user: toPublic(user) };
+}
+
+/**
+ * Require a logged-in viewer for write routes. Distinguishes an expired JWT so
+ * the UI can show "Please log in again" instead of a generic auth error.
+ */
+export async function requireAuth(
+  req: Request,
+): Promise<{ viewer: Viewer } | { error: NextResponse }> {
+  const result = await verifyJwt(cookieFrom(req));
+  if (!result.ok) {
+    if (result.reason === "expired") return { error: sessionExpired() };
+    return { error: unauthenticated() };
+  }
+  const user = getUserById(result.userId);
+  if (!user) return { error: unauthenticated() };
+  return { viewer: { id: user.id, user: toPublic(user) } };
 }
 
 export function setAuthCookie(res: NextResponse, token: string) {

@@ -230,6 +230,137 @@ test.describe('profiles and follows', () => {
   })
 })
 
+test.describe('traces and auth UX', () => {
+  test('like and follow API responses include real INSERT/DELETE traces', async ({ page }) => {
+    const u = uniq()
+    await apiSignup(page.request, u)
+    await loginAs(page, u)
+    const created = await page.request.post('/api/posts', { data: { body: 'trace like ' + u } })
+    expect(created.status()).toBe(201)
+    const id = (await created.json()).post.id
+
+    const like = await page.request.put('/api/posts/' + id + '/like')
+    expect(like.status()).toBe(200)
+    const likeBody = await like.json()
+    expect(likeBody.trace?.[0]?.sql).toMatch(/INSERT INTO likes/)
+    expect(JSON.stringify(likeBody.trace)).not.toMatch(/reconstructed|illustrative/i)
+
+    const unlike = await page.request.delete('/api/posts/' + id + '/like')
+    expect(unlike.status()).toBe(200)
+    expect((await unlike.json()).trace?.[0]?.sql).toMatch(/DELETE FROM likes/)
+
+    const follow = await page.request.put('/api/users/maya_chen/follow')
+    expect(follow.status()).toBe(200)
+    expect((await follow.json()).trace?.[0]?.sql).toMatch(/INSERT INTO follows/)
+  })
+
+  test('delete post returns CASCADE counts; comment returns recursive CTE trace', async ({ page }) => {
+    const u = uniq()
+    await apiSignup(page.request, u)
+    await loginAs(page, u)
+    const created = await page.request.post('/api/posts', { data: { body: 'cascade ' + u } })
+    const id = (await created.json()).post.id
+    await page.request.put('/api/posts/' + id + '/like')
+    const c1 = await page.request.post('/api/posts/' + id + '/comments', { data: { body: 'parent ' + u } })
+    expect(c1.status()).toBe(201)
+    const c1Body = await c1.json()
+    expect(c1Body.trace?.some((t: { sql: string }) => /WITH RECURSIVE/i.test(t.sql))).toBe(true)
+    const pid = c1Body.comment.id
+    await page.request.post('/api/posts/' + id + '/comments', { data: { body: 'child ' + u, parent_comment_id: pid } })
+
+    const del = await page.request.delete('/api/posts/' + id)
+    expect(del.status()).toBe(200)
+    const delBody = await del.json()
+    expect(delBody.ok).toBe(true)
+    const cascade = delBody.trace?.find((t: { label: string }) => /CASCADE/i.test(t.label))
+    expect(cascade?.rows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ table: 'likes', rows_removed: 1 }),
+        expect.objectContaining({ table: 'comments', rows_removed: 2 }),
+      ]),
+    )
+  })
+
+  test('comments GET?trace=1 uses recursive CTE', async ({ page }) => {
+    const r = await page.request.get('/api/posts/1/comments?trace=1')
+    expect(r.status()).toBe(200)
+    const body = await r.json()
+    const sql = Array.isArray(body.trace) ? body.trace[0]?.sql : body.trace?.sql
+    expect(sql).toMatch(/WITH RECURSIVE/)
+  })
+
+  test('expired JWT shows session-expired banner and clear API message', async ({ page, context }) => {
+    // Minimal expired JWT (signature need not verify for cookie presence; server verify marks expired).
+    // Use a previously valid shape signed with wrong timing via login then overwrite cookie.
+    await uiLogin(page, 'anton_v')
+    await expect(page.getByRole('button', { name: /Continue to feed/ })).toBeVisible()
+
+    // Build an expired token the same way the unit tests do — call inspect after setting a forged cookie.
+    // For E2E we set a clearly expired cookie payload the server will reject as expired when signed properly.
+    const login = await page.request.post('/api/auth/login', {
+      data: { username: 'anton_v', password: DEMO_PASSWORD },
+    })
+    expect(login.status()).toBe(200)
+
+    // Replace cookie with an expired but well-formed token from a short-lived mint via API is hard;
+    // instead hit a write with an expired token crafted in the browser context using a helper endpoint isn't available.
+    // Use page.evaluate + document won't work (httpOnly). Set cookie via Playwright with an expired jose token.
+    const { SignJWT } = await import('jose')
+    const secret = process.env.JWT_SECRET
+    // Prefer reading from .env.local when the webServer did not export JWT_SECRET into the test process.
+    let key = secret
+    if (!key) {
+      const fs = await import('node:fs')
+      const path = await import('node:path')
+      const env = fs.readFileSync(path.resolve(__dirname, '../../.env.local'), 'utf8')
+      const line = env.split('\n').find((l) => l.startsWith('JWT_SECRET='))
+      key = line?.slice('JWT_SECRET='.length).trim().replace(/^["']|["']$/g, '')
+    }
+    expect(key && key.length >= 32).toBeTruthy()
+    const now = Math.floor(Date.now() / 1000)
+    const token = await new SignJWT({ username: 'anton_v' })
+      .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+      .setSubject('1')
+      .setIssuer('mock-media')
+      .setIssuedAt(now - 7200)
+      .setExpirationTime(now - 60)
+      .sign(new TextEncoder().encode(key!))
+
+    await context.addCookies([
+      { name: 'ms_token', value: token, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Lax' },
+    ])
+
+    const denied = await page.request.post('/api/posts', { data: { body: 'should fail' } })
+    expect(denied.status()).toBe(401)
+    const err = await denied.json()
+    expect(err.error.message).toMatch(/session has expired/i)
+
+    await page.goto('/feed')
+    await expect(page.getByTestId('session-expired-banner')).toBeVisible()
+    await expect(page.getByTestId('session-expired-banner')).toContainText(/log in again/i)
+  })
+
+  test('login rate limit returns 429 after too many attempts', async ({ page }) => {
+    let lastStatus = 0
+    for (let i = 0; i < 25; i++) {
+      const r = await page.request.post('/api/auth/login', {
+        data: { username: 'anton_v', password: 'wrong-password-' + i },
+        headers: { 'x-forwarded-for': '203.0.113.50' },
+      })
+      lastStatus = r.status()
+      if (lastStatus === 429) break
+    }
+    expect(lastStatus).toBe(429)
+    const body = await (
+      await page.request.post('/api/auth/login', {
+        data: { username: 'anton_v', password: 'wrong' },
+        headers: { 'x-forwarded-for': '203.0.113.50' },
+      })
+    ).json()
+    expect(body.error?.code).toBe('RATE_LIMITED')
+  })
+})
+
 test.describe('XSS', () => {
   test('script payloads in posts and comments render as escaped text', async ({ page }) => {
     const u = uniq()

@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation'
 import { use, useCallback, useEffect, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { getApi } from '@/lib/ui-api'
-import { replyTraces } from '@/lib/ui-traces'
 import { useApp, useHoodContent } from '@/components/providers'
 import { PostCard } from '@/components/post-card'
 import { CommentThread } from '@/components/comment-thread'
@@ -16,7 +15,7 @@ export default function PostPage({ params }: { params: Promise<{ id: string }> }
   const { id } = use(params)
   const postId = Number(id)
   const router = useRouter()
-  const { user, authReady, dataVersion, setActionTraces } = useApp()
+  const { user, authReady, dataVersion, setActionTraces, setHoodOpen } = useApp()
   const [post, setPost] = useState<PostView | null>(null)
   const [comments, setComments] = useState<CommentView[]>([])
   const [traces, setTraces] = useState<QueryTrace[]>([])
@@ -50,10 +49,11 @@ export default function PostPage({ params }: { params: Promise<{ id: string }> }
     e.preventDefault()
     setError(null)
     try {
-      const created = await getApi().addComment(postId, body, null)
+      const { comment: created, trace } = await getApi().addComment(postId, body, null)
       setBody('')
-      const next = [...comments, created]
-      setActionTraces(replyTraces(postId, created, null, next))
+      setComments((prev) => [...prev, created])
+      setActionTraces(trace)
+      setHoodOpen(true)
       setLocalVersion((v) => v + 1)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not comment.')
@@ -61,9 +61,10 @@ export default function PostPage({ params }: { params: Promise<{ id: string }> }
   }
 
   async function reply(parent: CommentView, text: string) {
-    const created = await getApi().addComment(postId, text, parent.id)
-    const next = [...comments, created]
-    setActionTraces(replyTraces(postId, created, parent, next))
+    const { comment: created, trace } = await getApi().addComment(postId, text, parent.id)
+    setComments((prev) => [...prev, created])
+    setActionTraces(trace)
+    setHoodOpen(true)
     setLocalVersion((v) => v + 1)
   }
 

@@ -157,8 +157,8 @@ function JwtSection() {
               </p>
             )}
             {state === 'expired' && (
-              <p className="flex items-start gap-1.5 rounded-lg bg-rose-500/10 p-2 text-xs text-rose-200">
-                <AlertTriangle size={14} className="mt-0.5 shrink-0" /> The server rejects expired tokens, so protected actions need a fresh login.
+              <p className="flex items-start gap-1.5 rounded-lg bg-rose-500/10 p-2 text-xs text-rose-200" data-testid="hood-session-expired">
+                <AlertTriangle size={14} className="mt-0.5 shrink-0" /> Your session has expired. Please log in again — the server rejects expired JWTs on protected actions.
               </p>
             )}
           </>

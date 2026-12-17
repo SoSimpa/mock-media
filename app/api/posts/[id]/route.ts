@@ -6,8 +6,8 @@ import {
   json,
   notFound,
   parseId,
+  requireAuth,
   route,
-  unauthenticated,
   withTrace,
 } from "@/app/api/_lib/http";
 
@@ -26,12 +26,12 @@ export const GET = route(async (req: Request, ctx: Ctx) => {
 export const DELETE = route(async (req: Request, ctx: Ctx) => {
   const csrf = checkOrigin(req);
   if (csrf) return csrf;
-  const viewer = await getViewer(req);
-  if (!viewer) return unauthenticated();
+  const auth = await requireAuth(req);
+  if ("error" in auth) return auth.error;
   const id = parseId((await ctx.params).id);
   if (id === null) return notFound();
-  const result = deletePost(id, viewer.id);
-  if (result === "not_found") return notFound();
-  if (result === "forbidden") return apiError("FORBIDDEN", "Only the author can delete this post");
-  return json({ ok: true });
+  const result = deletePost(id, auth.viewer.id);
+  if (result.status === "not_found") return notFound();
+  if (result.status === "forbidden") return apiError("FORBIDDEN", "Only the author can delete this post");
+  return json({ ok: true, trace: result.trace });
 });

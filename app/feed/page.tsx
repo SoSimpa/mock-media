@@ -10,7 +10,7 @@ import { Avatar } from '@/components/ui'
 import type { PostView, QueryTrace, SuggestedUser } from '@/lib/ui-types'
 
 export default function FeedPage() {
-  const { user, authReady, dataVersion, bumpData } = useApp()
+  const { user, authReady, dataVersion, bumpData, setActionTraces, setHoodOpen } = useApp()
   const [posts, setPosts] = useState<PostView[] | null>(null)
   const [traces, setTraces] = useState<QueryTrace[]>([])
   const [people, setPeople] = useState<SuggestedUser[]>([])
@@ -45,7 +45,9 @@ export default function FeedPage() {
 
   async function toggleFollow(u: SuggestedUser) {
     if (!user) return
-    await getApi().setFollow(u.username, !u.is_following)
+    const result = await getApi().setFollow(u.username, !u.is_following)
+    setActionTraces(result.trace)
+    setHoodOpen(true)
     bumpData()
   }
 

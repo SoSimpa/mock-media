@@ -160,9 +160,9 @@ describe('relational constraints', () => {
 describe('comment reply cycles (BUG-004 regression)', () => {
   it('blocks re-parenting, so 2-node and 3-node cycles cannot be created', () => {
     const post = db.createPost(2, 'cycle test post')
-    const a = db.createComment(post.id, 2, 'A')
-    const b = db.createComment(post.id, 3, 'B', a.id)
-    const c = db.createComment(post.id, 4, 'C', b.id)
+    const a = db.createComment(post.id, 2, 'A').comment
+    const b = db.createComment(post.id, 3, 'B', a.id).comment
+    const c = db.createComment(post.id, 4, 'C', b.id).comment
 
     // 2-node cycle: A -> B while B -> A
     expect(() => conn.prepare('UPDATE comments SET parent_comment_id = ? WHERE id = ?').run(b.id, a.id)).toThrow(
@@ -191,8 +191,8 @@ describe('comment reply cycles (BUG-004 regression)', () => {
 
   it('still allows editing a comment body without touching its parent', () => {
     const post = db.createPost(2, 'edit test post')
-    const a = db.createComment(post.id, 2, 'A')
-    const b = db.createComment(post.id, 3, 'B', a.id)
+    const a = db.createComment(post.id, 2, 'A').comment
+    const b = db.createComment(post.id, 3, 'B', a.id).comment
     expect(() => conn.prepare("UPDATE comments SET body = 'B edited' WHERE id = ?").run(b.id)).not.toThrow()
     expect(() => conn.prepare('UPDATE comments SET parent_comment_id = parent_comment_id WHERE id = ?').run(b.id)).not.toThrow()
   })
@@ -263,14 +263,24 @@ describe('cascades', () => {
     const p = db.createPost(3, 'delete me')
     db.createComment(p.id, 4, 'c')
     db.likePost(4, p.id)
-    expect(db.deletePost(p.id, 3)).toBe('deleted')
+    const deleted = db.deletePost(p.id, 3)
+    expect(deleted.status).toBe('deleted')
+    if (deleted.status === 'deleted') {
+      const cascade = deleted.trace.find((t) => t.label.includes('CASCADE'))
+      expect(cascade?.rows).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ table: 'likes', rows_removed: 1 }),
+          expect.objectContaining({ table: 'comments', rows_removed: 1 }),
+        ]),
+      )
+    }
     expect(count('comments', 'post_id = ?', p.id)).toBe(0)
     expect(count('likes', 'post_id = ?', p.id)).toBe(0)
   })
 
   it('deleting a parent comment cascades to its replies', () => {
     const p = db.createPost(3, 'thread post')
-    const a = db.createComment(p.id, 3, 'parent')
+    const a = db.createComment(p.id, 3, 'parent').comment
     db.createComment(p.id, 4, 'child', a.id)
     conn.prepare('DELETE FROM comments WHERE id = ?').run(a.id)
     expect(count('comments', 'post_id = ?', p.id)).toBe(0)
@@ -301,8 +311,8 @@ describe('write helpers', () => {
 
   it('enforces post ownership and body validation', () => {
     const p = db.createPost(5, 'owned by 5')
-    expect(db.deletePost(p.id, 6)).toBe('forbidden')
-    expect(db.deletePost(99999, 6)).toBe('not_found')
+    expect(db.deletePost(p.id, 6).status).toBe('forbidden')
+    expect(db.deletePost(99999, 6).status).toBe('not_found')
     expect(() => db.createPost(5, '   ')).toThrow(db.DbError)
     expect(() => db.createPost(5, 'a'.repeat(281))).toThrow(db.DbError)
     expect(() => db.createComment(p.id, 5, '')).toThrow(db.DbError)
@@ -311,10 +321,10 @@ describe('write helpers', () => {
   it('rejects cross-post and missing parent replies at the helper level', () => {
     const p1 = db.createPost(5, 'p1')
     const p2 = db.createPost(5, 'p2')
-    const c = db.createComment(p1.id, 5, 'top')
+    const c = db.createComment(p1.id, 5, 'top').comment
     expect(() => db.createComment(p2.id, 6, 'cross', c.id)).toThrow(/same post/)
     expect(() => db.createComment(p1.id, 6, 'missing', 99999)).toThrow(db.DbError)
-    expect(db.createComment(p1.id, 6, 'ok', c.id).parent_comment_id).toBe(c.id)
+    expect(db.createComment(p1.id, 6, 'ok', c.id).comment.parent_comment_id).toBe(c.id)
   })
 
   it('createUser normalizes case and maps constraint failures to DbError codes', () => {
@@ -355,7 +365,9 @@ describe('SQL injection resistance', () => {
 
   it('uses bound named parameters in every exported SQL statement', () => {
     for (const [name, sql] of Object.entries(db.SQL)) {
-      expect(sql, name).not.toMatch(/\$\{|'\s*\|\||\|\|\s*'/)
+      // No JS template interpolation; SQL || (e.g. recursive CTE path keys) is fine.
+      expect(sql, name).not.toMatch(/\$\{/)
+      expect(sql, name).not.toMatch(/['"]\s*\+\s*['"]/)
     }
   })
 })

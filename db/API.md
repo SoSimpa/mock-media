@@ -14,8 +14,10 @@ Status: contract for Milestone 2 wire-up. Shapes mirror `lib/ui-types.ts` (`Publ
   ```json
   { "error": { "code": "VALIDATION_ERROR", "message": "Human readable message", "field": "email" } }
   ```
-  `field` is optional. Codes: `VALIDATION_ERROR` (400), `INVALID_CREDENTIALS` (401), `UNAUTHENTICATED` (401), `FORBIDDEN` (403), `NOT_FOUND` (404), `CONFLICT` (409), `INTERNAL` (500).
-- Educational tracing: any GET that returns data for a screen accepts `?trace=1` and then adds a `trace` array of `QueryTrace` objects (the SQL text, bound parameter names, and result rows) for the Under the Hood panel. The SQL strings are also exported from `lib/db.ts` as `SQL`.
+  `field` is optional. Codes: `VALIDATION_ERROR` (400), `INVALID_CREDENTIALS` (401), `UNAUTHENTICATED` (401), `FORBIDDEN` (403), `NOT_FOUND` (404), `CONFLICT` (409), `RATE_LIMITED` (429), `INTERNAL` (500).
+- Educational tracing: any GET that returns data for a screen accepts `?trace=1` and then adds a `trace` array of `QueryTrace` objects (the SQL text, bound parameter names, and result rows) for the Under the Hood panel. Write actions that mutate data (**DELETE post**, **POST comment**, **like/unlike**, **follow/unfollow**) always return a `trace` array of the SQL that actually ran (including real `ON DELETE CASCADE` counts and the recursive-CTE comment thread). The SQL strings are also exported from `lib/db.ts` as `SQL`.
+- Expired JWT on write routes: `401 UNAUTHENTICATED` with message `Your session has expired. Please log in again.` (distinct from a missing/invalid cookie's generic auth message).
+- Login and signup are rate-limited in-memory per client IP (login 20/min, signup 40/min). Exceeding the limit returns `429 RATE_LIMITED`. Set `RATE_LIMIT_DISABLED=1` only in automated test servers that hammer auth.
 
 ## Shared shapes
 
@@ -131,21 +133,21 @@ Request: `{ "body": "Hello world" }` (1–280 chars after trim). Response `201`:
 Response `200`: `{ "post": PostView, "trace"?: QueryTrace[] }`. `404 NOT_FOUND` if missing.
 
 ### DELETE /api/posts/:id  (auth, author only)
-Response `200`: `{ "ok": true }`. `403 FORBIDDEN` if not the author. Comments and likes on the post are removed by `ON DELETE CASCADE`.
+Response `200`: `{ "ok": true, "trace": QueryTrace[] }`. `403 FORBIDDEN` if not the author. Comments and likes on the post are removed by `ON DELETE CASCADE`; the `trace` includes the ownership check, the DELETE, and **actual** pre-delete row counts for likes and comments that SQLite cascades.
 
 ### GET /api/posts/:id/comments?trace=1
-Response `200`: `{ "comments": CommentView[], "trace"?: QueryTrace[] }`, chronological. Replies have `parent_comment_id` set; the UI nests them.
+Response `200`: `{ "comments": CommentView[], "trace"?: QueryTrace[] }`. Comments are ordered by a **recursive CTE** (parents followed by replies; `depth` in the trace rows). Replies have `parent_comment_id` set; the UI may still nest them for display.
 
 ### POST /api/posts/:id/comments  (auth)
 Request: `{ "body": "Nice!", "parent_comment_id": null }` (`parent_comment_id` optional; must be a comment on the same post).
-Response `201`: `{ "comment": CommentView }`. Errors: `400`, `404` (post or parent missing).
+Response `201`: `{ "comment": CommentView, "trace": QueryTrace[] }` (insert SQL + recursive-CTE thread after insert). Errors: `400`, `404` (post or parent missing).
 
 ## Likes
 
 ### PUT /api/posts/:id/like  (auth)
-Idempotent like. Response `200`: `{ "post_id": 1, "liked_by_me": true, "like_count": 5 }`.
+Idempotent like. Response `200`: `{ "post_id": 1, "liked_by_me": true, "like_count": 5, "trace": QueryTrace[] }` (`INSERT … ON CONFLICT DO NOTHING`).
 ### DELETE /api/posts/:id/like  (auth)
-Idempotent unlike. Response `200`: `{ "post_id": 1, "liked_by_me": false, "like_count": 4 }`.
+Idempotent unlike. Response `200`: `{ "post_id": 1, "liked_by_me": false, "like_count": 4, "trace": QueryTrace[] }` (`DELETE FROM likes …`).
 Both map to `setLike(postId, liked)`. `404` if the post doesn't exist.
 
 ## Profiles and follows
@@ -163,21 +165,28 @@ Response `200`: `{ "posts": PostView[], "trace"?: QueryTrace[] }`, newest first.
 Response `200`: `{ "users": SuggestedUser[] }`.
 
 ### PUT /api/users/:username/follow  (auth)
-Idempotent follow. Response `200`: `{ "username": "maya_chen", "is_following": true, "follower_count": 5 }`.
+Idempotent follow. Response `200`: `{ "username": "maya_chen", "is_following": true, "follower_count": 5, "trace": QueryTrace[] }`.
 ### DELETE /api/users/:username/follow  (auth)
-Idempotent unfollow. Response `200`: `{ "username": "maya_chen", "is_following": false, "follower_count": 4 }`.
+Idempotent unfollow. Response `200`: `{ "username": "maya_chen", "is_following": false, "follower_count": 4, "trace": QueryTrace[] }`.
 Both map to `setFollow(username, following)`. `400 VALIDATION_ERROR` when following yourself; `404` unknown user.
 
 ## Educational DB inspection
 
 ### GET /api/debug/users-table
-**Gated:** enabled only when `DEBUG_ENDPOINTS=1` **and** `NODE_ENV !== "production"` (helper `debugEndpointsEnabled()` in `lib/auth.ts`). Otherwise the route returns `404 NOT_FOUND`. `?trace=1` output on normal endpoints never includes `password_hash`.
+**Never available in production** (`404 NOT_FOUND`).
 
-Returns a `QueryTrace` of the users table **with `password_hash` but without a password column** (there is none):
+Non-production behavior:
+1. `DEBUG_ENDPOINTS=1` → full users table `QueryTrace` (all rows, includes `password_hash`).
+2. Else if logged in → **own row only** (`WHERE id = @viewer`), so Under the Hood can show the stored bcrypt hash without the debug flag.
+3. Else → empty `QueryTrace` with a note explaining `DEBUG_ENDPOINTS=1` or logging in.
+
+`?trace=1` output on normal endpoints never includes `password_hash`.
+
+Full-table example:
 ```json
 { "label": "users table", "sql": "SELECT id, username, email, password_hash, display_name, created_at FROM users ORDER BY id", "columns": ["id","username","email","password_hash","display_name","created_at"], "rows": [ ... ], "note": "Only bcrypt hashes are stored." }
 ```
-Demo only; would be removed or admin-gated in a real app. See the gating rule above.
+Demo only; would be removed or admin-gated in a real app.
 
 ## Route → helper map (lib/db.ts, lib/auth.ts)
 

@@ -1,5 +1,5 @@
 import { likePost, unlikePost } from "@/lib/db";
-import { checkOrigin, getViewer, json, notFound, parseId, route, unauthenticated } from "@/app/api/_lib/http";
+import { checkOrigin, json, notFound, parseId, requireAuth, route } from "@/app/api/_lib/http";
 
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -7,11 +7,11 @@ type Ctx = { params: Promise<{ id: string }> };
 async function setLike(req: Request, ctx: Ctx, liked: boolean) {
   const csrf = checkOrigin(req);
   if (csrf) return csrf;
-  const viewer = await getViewer(req);
-  if (!viewer) return unauthenticated();
+  const auth = await requireAuth(req);
+  if ("error" in auth) return auth.error;
   const id = parseId((await ctx.params).id);
   if (id === null) return notFound();
-  return json(liked ? likePost(viewer.id, id) : unlikePost(viewer.id, id));
+  return json(liked ? likePost(auth.viewer.id, id) : unlikePost(auth.viewer.id, id));
 }
 
 export const PUT = route((req: Request, ctx: Ctx) => setLike(req, ctx, true));

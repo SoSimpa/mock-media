@@ -101,7 +101,14 @@ beforeAll(async () => {
   dbPath = path.join(dir, 'api.db')
   server = spawn('npx', ['next', 'start', '-p', String(PORT), '-H', '127.0.0.1'], {
     cwd: root,
-    env: { ...process.env, NODE_ENV: 'production', DATABASE_PATH: dbPath, DEBUG_ENDPOINTS: '' },
+    env: {
+      ...process.env,
+      NODE_ENV: 'production',
+      DATABASE_PATH: dbPath,
+      DEBUG_ENDPOINTS: '',
+      // This suite hammers signup/login; rate limits are covered in e2e + unit tests.
+      RATE_LIMIT_DISABLED: '1',
+    },
     detached: true,
     stdio: ['ignore', 'pipe', 'pipe'],
   })

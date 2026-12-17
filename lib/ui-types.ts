@@ -107,9 +107,11 @@ export interface Traced<T> {
 
 export class ApiError extends Error {
   status: number
-  constructor(message: string, status = 400) {
+  code?: string
+  constructor(message: string, status = 400, code?: string) {
     super(message)
     this.status = status
+    this.code = code
   }
 }
 

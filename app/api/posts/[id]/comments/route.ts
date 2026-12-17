@@ -2,13 +2,12 @@ import { createComment, getComments, postExists } from "@/lib/db";
 import {
   apiError,
   checkOrigin,
-  getViewer,
   json,
   notFound,
   parseId,
   readJson,
+  requireAuth,
   route,
-  unauthenticated,
   withTrace,
 } from "@/app/api/_lib/http";
 
@@ -25,8 +24,8 @@ export const GET = route(async (req: Request, ctx: Ctx) => {
 export const POST = route(async (req: Request, ctx: Ctx) => {
   const csrf = checkOrigin(req);
   if (csrf) return csrf;
-  const viewer = await getViewer(req);
-  if (!viewer) return unauthenticated();
+  const auth = await requireAuth(req);
+  if ("error" in auth) return auth.error;
   const id = parseId((await ctx.params).id);
   if (id === null) return notFound();
   const body = await readJson(req);
@@ -40,6 +39,6 @@ export const POST = route(async (req: Request, ctx: Ctx) => {
     }
     parent = p;
   }
-  const comment = createComment(id, viewer.id, body.body, parent);
-  return json({ comment }, 201);
+  const { comment, trace } = createComment(id, auth.viewer.id, body.body, parent);
+  return json({ comment, trace }, 201);
 });
