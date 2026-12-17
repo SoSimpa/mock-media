@@ -7,6 +7,9 @@
 import {
   ApiError,
   type CommentView,
+  type FeedTab,
+  type HashtagView,
+  type NotificationView,
   type PostView,
   type ProfileView,
   type PublicUser,
@@ -140,9 +143,87 @@ export const api = {
     }
   },
 
-  async getFeed(): Promise<Traced<PostView[]> & { next_cursor: string | null }> {
-    const r = await request<{ posts: PostView[]; next_cursor: string | null; trace?: unknown }>('/feed?limit=50&trace=1')
-    return { data: r.posts ?? [], next_cursor: r.next_cursor ?? null, trace: normalizeTrace(r.trace) }
+  async getFeed(opts: { limit?: number; cursor?: string | null; tab?: FeedTab } = {}): Promise<
+    Traced<PostView[]> & { next_cursor: string | null; tab: FeedTab }
+  > {
+    const params = new URLSearchParams()
+    params.set('limit', String(opts.limit ?? 10))
+    params.set('trace', '1')
+    if (opts.tab) params.set('tab', opts.tab)
+    if (opts.cursor) params.set('cursor', opts.cursor)
+    const r = await request<{ posts: PostView[]; next_cursor: string | null; tab?: FeedTab; trace?: unknown }>(
+      '/feed?' + params.toString(),
+    )
+    return {
+      data: r.posts ?? [],
+      next_cursor: r.next_cursor ?? null,
+      tab: r.tab === 'for_you' ? 'for_you' : 'following',
+      trace: normalizeTrace(r.trace),
+    }
+  },
+
+  async search(q: string, type: 'all' | 'users' | 'posts' | 'hashtags' = 'all'): Promise<
+    Traced<{ users: SuggestedUser[]; posts: PostView[]; hashtags: HashtagView[] }> & {
+      q: string
+      fts_query: string | null
+    }
+  > {
+    const params = new URLSearchParams({ q, type, limit: '20', trace: '1' })
+    const r = await request<{
+      q: string
+      fts_query: string | null
+      users: SuggestedUser[]
+      posts: PostView[]
+      hashtags: HashtagView[]
+      trace?: unknown
+    }>('/search?' + params.toString())
+    return {
+      data: { users: r.users ?? [], posts: r.posts ?? [], hashtags: r.hashtags ?? [] },
+      q: r.q ?? q,
+      fts_query: r.fts_query ?? null,
+      trace: normalizeTrace(r.trace),
+    }
+  },
+
+  async trendingHashtags(limit = 10): Promise<Traced<HashtagView[]>> {
+    const r = await request<{ hashtags: HashtagView[]; trace?: unknown }>(
+      '/hashtags/trending?limit=' + limit + '&trace=1',
+    )
+    return { data: r.hashtags ?? [], trace: normalizeTrace(r.trace) }
+  },
+
+  async getNotifications(opts: { limit?: number; cursor?: string | null } = {}): Promise<
+    Traced<NotificationView[]> & { next_cursor: string | null; unread_count: number }
+  > {
+    const params = new URLSearchParams()
+    params.set('limit', String(opts.limit ?? 20))
+    params.set('trace', '1')
+    if (opts.cursor) params.set('cursor', opts.cursor)
+    const r = await request<{
+      notifications: NotificationView[]
+      next_cursor: string | null
+      unread_count: number
+      trace?: unknown
+    }>('/notifications?' + params.toString())
+    return {
+      data: r.notifications ?? [],
+      next_cursor: r.next_cursor ?? null,
+      unread_count: r.unread_count ?? 0,
+      trace: normalizeTrace(r.trace),
+    }
+  },
+
+  async unreadNotificationCount(): Promise<{ unread_count: number; trace: QueryTrace[] }> {
+    const r = await request<{ unread_count: number; trace?: unknown }>('/notifications/unread-count?trace=1')
+    return { unread_count: r.unread_count ?? 0, trace: normalizeTrace(r.trace) }
+  },
+
+  async markNotificationsRead(ids?: number[]): Promise<{ marked: number; unread_count: number; trace: QueryTrace[] }> {
+    const r = await request<{ marked: number; unread_count: number; trace?: unknown }>('/notifications/read', {
+      method: 'POST',
+      body: JSON.stringify(ids ? { ids } : {}),
+    })
+    return { marked: r.marked ?? 0, unread_count: r.unread_count ?? 0, trace: normalizeTrace(r.trace) }
   },
 
   async listUsers(): Promise<Traced<SuggestedUser[]>> {

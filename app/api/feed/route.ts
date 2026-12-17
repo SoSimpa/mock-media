@@ -1,6 +1,5 @@
-import { decodeFeedCursor, getFeed } from "@/lib/db";
+import { decodeFeedCursor, getFeed, type FeedTab } from "@/lib/db";
 import { apiError, getViewer, json, route, withTrace } from "@/app/api/_lib/http";
-
 
 export const GET = route(async (req: Request) => {
   const q = new URL(req.url).searchParams;
@@ -21,7 +20,20 @@ export const GET = route(async (req: Request) => {
     if (!cursor) return apiError("VALIDATION_ERROR", "Invalid cursor", "cursor");
   }
 
+  const tabRaw = (q.get("tab") ?? "").toLowerCase();
+  let tab: FeedTab | undefined;
+  if (tabRaw === "following" || tabRaw === "for_you") {
+    tab = tabRaw;
+  } else if (tabRaw !== "") {
+    return apiError("VALIDATION_ERROR", "tab must be following or for_you", "tab");
+  }
+
   const viewer = await getViewer(req);
-  const result = getFeed(viewer?.id ?? null, { limit, cursor });
-  return json(withTrace(req, { posts: result.posts, next_cursor: result.next_cursor }, [result.trace]));
+  // Default: logged-in → following; logged-out → for_you
+  if (!tab) tab = viewer ? "following" : "for_you";
+
+  const result = getFeed(viewer?.id ?? null, { limit, cursor, tab });
+  return json(
+    withTrace(req, { posts: result.posts, next_cursor: result.next_cursor, tab: result.tab }, [result.trace]),
+  );
 });

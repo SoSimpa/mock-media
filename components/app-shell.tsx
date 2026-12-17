@@ -2,20 +2,46 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { Database, Home, LogIn, LogOut, PenSquare, UserPlus, User as UserIcon } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { Bell, Database, Home, LogIn, LogOut, PenSquare, Search, UserPlus, User as UserIcon } from 'lucide-react'
 import { useApp } from './providers'
 import { UnderTheHood } from './under-the-hood'
 import { Avatar } from './ui'
 import { getApi } from '@/lib/ui-api'
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { user, authReady, hoodOpen, setHoodOpen, refreshUser, bumpData, jwt } = useApp()
+  const { user, authReady, hoodOpen, setHoodOpen, refreshUser, bumpData, jwt, dataVersion } = useApp()
   const pathname = usePathname()
   const router = useRouter()
   const sessionExpired = authReady && jwt?.token_state === 'expired'
+  const [unread, setUnread] = useState(0)
+
+  const refreshUnread = useCallback(async () => {
+    if (!user) {
+      setUnread(0)
+      return
+    }
+    try {
+      const r = await getApi().unreadNotificationCount()
+      setUnread(r.unread_count)
+    } catch {
+      setUnread(0)
+    }
+  }, [user])
+
+  // Refresh badge on navigation and data bumps (no realtime).
+  useEffect(() => {
+    if (!authReady) return
+    const t = setTimeout(() => void refreshUnread(), 0)
+    return () => clearTimeout(t)
+  }, [authReady, user?.id, pathname, dataVersion, refreshUnread])
 
   const nav = [
     { href: '/feed', label: 'Feed', icon: Home },
+    { href: '/search', label: 'Search', icon: Search },
+    ...(authReady && user
+      ? [{ href: '/notifications', label: 'Alerts', icon: Bell, badge: unread }]
+      : []),
     { href: '/compose', label: 'Compose', icon: PenSquare },
     ...(authReady && user ? [{ href: '/profile/' + user.username, label: 'Profile', icon: UserIcon }] : []),
   ]
@@ -44,9 +70,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Link
                 key={n.href}
                 href={n.href}
-                className={'flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium ' + (active(n.href) ? 'bg-slate-100 text-slate-900' : 'text-slate-600 hover:bg-slate-50')}
+                className={
+                  'relative flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium ' +
+                  (active(n.href) ? 'bg-slate-100 text-slate-900' : 'text-slate-600 hover:bg-slate-50')
+                }
               >
                 <n.icon size={16} /> {n.label}
+                {'badge' in n && typeof n.badge === 'number' && n.badge > 0 && (
+                  <span
+                    data-testid="nav-unread-badge"
+                    className="ml-0.5 grid min-w-[1.15rem] place-items-center rounded-md bg-rose-600 px-1 text-[10px] font-bold text-white"
+                  >
+                    {n.badge > 99 ? '99+' : n.badge}
+                  </span>
+                )}
               </Link>
             ))}
           </nav>
@@ -56,7 +93,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               data-testid="hood-header-toggle"
               onClick={() => setHoodOpen(!hoodOpen)}
               aria-pressed={hoodOpen}
-              className={'flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-sm font-medium ' + (hoodOpen ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 text-slate-700 hover:bg-slate-50')}
+              className={
+                'flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-sm font-medium ' +
+                (hoodOpen ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 text-slate-700 hover:bg-slate-50')
+              }
             >
               <Database size={15} /> <span className="hidden sm:inline">Under the Hood</span>
             </button>
@@ -103,8 +143,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-slate-200 bg-white md:hidden">
         {nav.map((n) => (
-          <Link key={n.href} href={n.href} className={'flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium ' + (active(n.href) ? 'text-[#18453B]' : 'text-slate-500')}>
-            <n.icon size={19} /> {n.label}
+          <Link
+            key={n.href}
+            href={n.href}
+            className={
+              'relative flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium ' +
+              (active(n.href) ? 'text-[#18453B]' : 'text-slate-500')
+            }
+          >
+            <span className="relative">
+              <n.icon size={19} />
+              {'badge' in n && typeof n.badge === 'number' && n.badge > 0 && (
+                <span className="absolute -right-2 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-rose-600 px-0.5 text-[9px] font-bold text-white">
+                  {n.badge > 9 ? '9+' : n.badge}
+                </span>
+              )}
+            </span>
+            {n.label}
           </Link>
         ))}
       </nav>

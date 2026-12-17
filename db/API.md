@@ -22,11 +22,13 @@ Status: contract for Milestone 2 wire-up. Shapes mirror `lib/ui-types.ts` (`Publ
 ## Shared shapes
 
 ```ts
-PublicUser    = { id, username, display_name, bio: string|null, avatar_url: string|null, created_at }
-PostView      = { id, body, created_at, author: PublicUser, like_count, comment_count, liked_by_me }
-CommentView   = { id, post_id, parent_comment_id: number|null, body, created_at, author: PublicUser }
-ProfileView   = { user: PublicUser, follower_count, following_count, post_count, is_following, is_me }
-SuggestedUser = PublicUser & { is_following, follower_count }
+PublicUser         = { id, username, display_name, bio: string|null, avatar_url: string|null, created_at }
+PostView           = { id, body, created_at, author: PublicUser, like_count, comment_count, liked_by_me }
+CommentView        = { id, post_id, parent_comment_id: number|null, body, created_at, author: PublicUser }
+ProfileView        = { user: PublicUser, follower_count, following_count, post_count, is_following, is_me }
+SuggestedUser      = PublicUser & { is_following, follower_count }
+HashtagView        = { id, tag, created_at, post_count }
+NotificationView   = { id, type, post_id: number|null, comment_id: number|null, read_at: string|null, created_at, actor: PublicUser }
 ```
 `password_hash` and `email` are **never** returned in these shapes.
 
@@ -110,16 +112,21 @@ Demo accounts: every seeded user has password `password123` (e.g. `anton_v`).
 
 ## Feed and posts
 
-### GET /api/feed?limit=20&cursor=<opaque>&trace=1
-Home feed for the viewer: posts by people the viewer follows **plus the viewer's own posts**, newest first by `(created_at DESC, id DESC)`. Logged out: latest posts from everyone (global feed).
+### GET /api/feed?limit=20&cursor=<opaque>&tab=following|for_you&trace=1
+Home feed tabs, newest first by `(created_at DESC, id DESC)`:
 
-Pagination is **keyset** on `(created_at, id)` (replaced the old `before=<post_id>` cursor, which could skip or repeat posts when a post's id order differed from its timestamp order):
+| `tab` | Behavior |
+|---|---|
+| `following` (default when logged in) | Posts by people the viewer follows **plus the viewer's own posts**. Logged out → empty list + trace note. |
+| `for_you` (default when logged out) | Global chronological discovery feed (everyone). |
+
+Pagination is **keyset** on `(created_at, id)`:
 - `cursor` is opaque: `base64url("<created_at>|<id>")` of the last post of the previous page. Omit it for the first page.
 - The query keeps rows where `(p.created_at, p.id) < (:cursor_created_at, :cursor_id)`.
-- Response `200`: `{ "posts": PostView[], "next_cursor": string|null, "trace"?: QueryTrace[] }`. `next_cursor` is `null` on the last page; otherwise pass it back as `?cursor=`.
-- `limit` default 20, max 50 (clamped). Invalid `limit` (non-integer, < 1) or malformed `cursor`: `400 VALIDATION_ERROR`.
+- Response `200`: `{ "posts": PostView[], "next_cursor": string|null, "tab": "following"|"for_you", "trace"?: QueryTrace[] }`. `next_cursor` is `null` on the last page; otherwise pass it back as `?cursor=` (load-more / infinite scroll).
+- `limit` default 20, max 50 (clamped). Invalid `limit`, malformed `cursor`, or unknown `tab`: `400 VALIDATION_ERROR`.
 
-Example: `GET /api/feed?limit=10` returns `next_cursor: "MjAyNi0xMi0xNFQyMjo0MDowMC4wMDBafDE4"`; next page `GET /api/feed?limit=10&cursor=MjAyNi0xMi0xNFQyMjo0MDowMC4wMDBafDE4`.
+Example: `GET /api/feed?limit=10&tab=following` returns `next_cursor: "MjAyNi0xMi0xNFQyMjo0MDowMC4wMDBafDE4"`; next page `GET /api/feed?limit=10&tab=following&cursor=…`.
 
 Notes on the implemented routes:
 - Trace: `trace` is included only when `?trace=1`.
@@ -170,6 +177,49 @@ Idempotent follow. Response `200`: `{ "username": "maya_chen", "is_following": t
 Idempotent unfollow. Response `200`: `{ "username": "maya_chen", "is_following": false, "follower_count": 4, "trace": QueryTrace[] }`.
 Both map to `setFollow(username, following)`. `400 VALIDATION_ERROR` when following yourself; `404` unknown user.
 
+## Search (FTS5)
+
+### GET /api/search?q=<text>&type=all|users|posts|hashtags&limit=20&trace=1
+Full-text search via SQLite FTS5 (`users_fts`, `posts_fts`, `hashtags_fts`). The client `q` is tokenized into a safe FTS expression (operators stripped; tokens become prefix terms joined with `AND`) and bound as `@q` — never concatenated into SQL.
+
+Response `200`:
+```json
+{
+  "q": "sqlite",
+  "fts_query": "sqlite*",
+  "users": SuggestedUser[],
+  "posts": PostView[],
+  "hashtags": [{ "id": 1, "tag": "sqlite", "created_at": "…", "post_count": 3 }],
+  "trace"?: QueryTrace[]
+}
+```
+`fts_query` is what Under the Hood shows. Empty/operator-only `q` → empty result sets + explanatory traces. `q` max 200 chars.
+
+### GET /api/hashtags/trending?limit=10&trace=1
+Hashtags ranked by `COUNT(post_hashtags)` (frequency, not realtime). Response `{ "hashtags": HashtagView[], "trace"?: QueryTrace[] }`.
+
+### GET /api/hashtags/:tag/posts?limit=20&cursor=<opaque>&trace=1
+Posts tagged with `#tag` (keyset-paged). Response `{ "tag", "posts", "next_cursor", "trace"? }`.
+
+Creating a post extracts `#hashtags` into `hashtags` / `post_hashtags` and `@mentions` into `mentions` (+ mention notifications).
+
+## Notifications
+
+Types: `like`, `follow`, `comment`, `mention` (also seed demos: `repost`, `quote`, `message`). Recipient ≠ actor (CHECK). Written as side effects of like / follow / comment / @mention (only when the insert actually changes a row).
+
+### GET /api/notifications?limit=20&cursor=<opaque>&trace=1  (auth)
+Keyset inbox for the viewer. Response:
+```json
+{ "notifications": NotificationView[], "next_cursor": string|null, "unread_count": 3, "trace"?: QueryTrace[] }
+```
+`NotificationView = { id, type, post_id, comment_id, read_at, created_at, actor: PublicUser }`.
+
+### GET /api/notifications/unread-count?trace=1  (auth)
+`{ "unread_count": number, "trace"?: QueryTrace[] }` — for the nav badge. Refresh on navigation (no websocket/realtime).
+
+### POST /api/notifications/read  (auth)
+Mark read. Empty body / `{}` → all unread; `{ "ids": [1,2] }` → those ids. Response `{ "ok": true, "marked": n, "unread_count": n, "trace": QueryTrace[] }` (always includes trace). CSRF Origin check applies.
+
 ## Educational DB inspection
 
 ### GET /api/debug/users-table
@@ -194,13 +244,19 @@ Demo only; would be removed or admin-gated in a real app.
 |---|---|
 | signup / login | `findUserForLogin`, `createUser`, `hashPassword`, `verifyPassword`, `signJwt` |
 | me / any auth check | `verifyJwt`, `getUserById` |
-| GET /api/feed | `getFeed` |
+| GET /api/feed | `getFeed` (`tab`: following / for_you) |
+| GET /api/search | `searchUsers`, `searchPosts`, `searchHashtags`, `buildFtsQuery` |
+| GET /api/hashtags/trending | `getTrendingHashtags` |
+| GET /api/hashtags/:tag/posts | `getPostsByHashtag` |
+| GET /api/notifications | `getNotifications` |
+| GET /api/notifications/unread-count | `getUnreadNotificationCount` |
+| POST /api/notifications/read | `markNotificationsRead` |
 | GET /api/users | `listUsers` |
 | GET /api/users/:username | `getProfile` |
 | GET /api/users/:username/posts | `getUserPosts` |
 | GET /api/posts/:id | `getPost` |
 | GET /api/posts/:id/comments | `getComments` |
-| POST /api/posts | `createPost` |
-| POST /api/posts/:id/comments | `createComment` |
-| PUT/DELETE like | `likePost` / `unlikePost` |
-| PUT/DELETE follow | `followUser` / `unfollowUser` |
+| POST /api/posts | `createPost` (also hashtags + @mentions) |
+| POST /api/posts/:id/comments | `createComment` (comment notification + @mentions) |
+| PUT/DELETE like | `likePost` / `unlikePost` (like notification on new like) |
+| PUT/DELETE follow | `followUser` / `unfollowUser` (follow notification on new follow) |
