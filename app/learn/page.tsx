@@ -14,7 +14,7 @@ export default function LearnIndexPage() {
         <p className="text-sm font-medium text-[#18453B] dark:text-emerald-400">Teach by doing</p>
         <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50">Guided lessons</h1>
         <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
-          Five short tours of the data-engineering ideas Mock Media makes visible. Each one links into signup, login, feed, compose, or the schema explorer.
+          Short tours of the data-engineering ideas Mock Media makes visible — hashing, JWTs, joins, indexes, cascades, and view analytics. Each links into the live app.
         </p>
       </div>
       <ul className="space-y-3">

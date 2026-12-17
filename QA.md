@@ -158,7 +158,7 @@ Reminder: `PRAGMA foreign_keys = ON` is per connection and OFF by default. Verif
 
 ## 8. Milestone 2 feature matrix (stack tip through DMs)
 
-Coverage for features shipped on `cursor/m2-dms-moderation-6037` (PRs #5→#6→#9→#10→#11→#12). Teaching/polish (PR #7) is a sibling branch — not on this tip yet.
+Coverage for M2 on `main` (foundation→DMs + teaching polish) plus M2.5 view analytics when landed.
 
 | Area | Unit | E2E (desktop) | Mobile |
 |---|---|---|---|
@@ -170,9 +170,10 @@ Coverage for features shipped on `cursor/m2-dms-moderation-6037` (PRs #5→#6→
 | Profile edit / follow lists / edit-delete / @/# | `profiles-content.test.ts` | `profiles-content.spec.ts` | — |
 | Uploads / repost / quote / bookmark | `media-social.test.ts` | `media-social.spec.ts` | critical: Saved nav present |
 | DMs + block/mute/report | `dms-moderation.test.ts` | `dms-moderation.spec.ts` | critical: DMs + moderation/report |
-| Schema explorer / lessons / dark mode / shortcuts | sibling PR #7 | sibling PR #7 | not on tip |
+| Schema explorer / lessons / dark mode / shortcuts | `schema-introspect.test.ts` | `teaching-polish.spec.ts` | — |
+| View analytics (ingest/ETL/DQ/author UI) | `view-analytics.test.ts` | `view-analytics.spec.ts` | — |
 
-**Deferred / out of scope:** link previews; hosting; leaving SQLite; live-service overhaul (websockets/SSE for DMs + notifications) — see `PLAN.md` post-M2 note.
+**Deferred / out of scope:** link previews; hosting; leaving SQLite; live-service overhaul (websockets/SSE for DMs + notifications) — see `PLAN.md` post-M2 note. Who-viewed lists intentionally omitted (privacy).
 
 ## 9. Cross-layer contract alignment
 

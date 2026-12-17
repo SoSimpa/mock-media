@@ -3,11 +3,12 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import { Bookmark, Flag, Heart, MessageCircle, Pencil, Quote, Repeat2, Trash2 } from 'lucide-react'
+import { Bookmark, Eye, Flag, Heart, MessageCircle, Pencil, Quote, Repeat2, Trash2 } from 'lucide-react'
 import { Avatar, timeAgo } from './ui'
 import { RichText } from './rich-text'
 import { useApp } from './providers'
 import { ConfirmDialog } from './confirm-dialog'
+import { ViewTracker, type ViewSurface } from './view-tracker'
 import { getApi } from '@/lib/ui-api'
 import type { PostView } from '@/lib/ui-types'
 
@@ -49,6 +50,7 @@ export function PostCard({
   onDeleted,
   linkToDetail = true,
   onQuote,
+  surface = 'feed',
 }: {
   post: PostView
   onChange?: (p: PostView) => void
@@ -57,6 +59,8 @@ export function PostCard({
   linkToDetail?: boolean
   /** Opens compose-as-quote when provided (e.g. feed). */
   onQuote?: (p: PostView) => void
+  /** Analytics surface for IntersectionObserver view tracking. */
+  surface?: ViewSurface
 }) {
   const { user, setActionTraces, setHoodOpen } = useApp()
   const router = useRouter()
@@ -210,7 +214,8 @@ export function PostCard({
     : 'mt-1 whitespace-pre-wrap break-words text-[17px] leading-7'
 
   return (
-    <article data-testid="post-card" data-post-id={current.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:shadow-md">
+    <article data-testid="post-card" data-post-id={current.id} className="relative rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:shadow-md">
+      <ViewTracker postId={current.id} surface={surface} />
       <div className="flex gap-3">
         <Link href={'/profile/' + current.author.username}>
           <Avatar user={current.author} />
@@ -377,6 +382,14 @@ export function PostCard({
                 <Flag size={16} />
               </button>
             )}
+            <span
+              className="flex items-center gap-1.5"
+              data-testid="view-count"
+              title="Lifetime views after ETL (post_stats_lifetime)"
+              aria-label={(current.view_count ?? 0) + ' views'}
+            >
+              <Eye size={16} /> {current.view_count ?? 0}
+            </span>
             <span className="ml-auto font-mono text-[11px] text-slate-400">posts.id={current.id}</span>
           </div>
           {reportOpen && user && !isOwner && (

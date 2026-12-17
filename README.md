@@ -83,9 +83,15 @@ SQLite file: `data/app.db` (override with `DATABASE_PATH`). `lib/db.ts` enables 
 ```bash
 npm run db:reset   # delete DB + apply schema + seed
 npm run db:seed    # re-apply seed.sql (keeps schema; runs pending migrations first)
+npm run seed:views -- --count=10000   # synthetic view_events (optional)
+npm run etl:views                     # incremental view rollups
+npm run etl:views -- --rebuild        # full recompute
+npm run dq:views                      # data-quality checks (fail loudly)
 ```
 
 Keyset paging convention for feeds and later list endpoints: order by `(created_at DESC, id DESC)`, page with `(created_at, id) < (?, ?)`.
+
+**View analytics (M2.5):** client IntersectionObserver → `POST /api/analytics/events` → append-only `view_events` → ETL → `post_stats_*`. Author UI at `/analytics` and per-post panel. Public `view_count` on posts. Never commit `data/`, `*.db`, or `.env.local`. See `db/EXPLAIN_ANALYTICS.md`.
 
 Local image uploads store relative paths under `uploads/` (`posts.media_path` / avatar URLs via `/api/media/…`). Files are gitignored; type/size validated on write; served only through `GET /api/media/…`.
 
@@ -115,8 +121,9 @@ Open the **Under the Hood** panel on auth and feed screens (header button, or pr
 
 Guided tours and catalog:
 
-- **`/learn`** — short lessons on hashing, JWTs, joins/feeds, indexes/keyset paging, and cascades (each links into the live app).
+- **`/learn`** — short lessons on hashing, JWTs, joins/feeds, indexes/keyset paging, cascades, and view analytics (raw vs rollups / watermarks).
 - **`/schema`** — live schema explorer (tables/columns/indexes/FKs from `sqlite_master` + PRAGMA) with a relationship diagram.
+- **`/analytics`** — author post stats (top by views / avg dwell) from ETL rollups.
 
 Chrome polish: dark mode (**D**), keyboard shortcuts (**?**), visible `:focus-visible` rings, `app/not-found.tsx` / `error.tsx` / `loading.tsx`, and a Mock Media favicon (`app/icon.tsx`).
 

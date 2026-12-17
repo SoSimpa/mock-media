@@ -7,6 +7,7 @@ import { ArrowLeft } from 'lucide-react'
 import { getApi } from '@/lib/ui-api'
 import { useApp, useHoodContent } from '@/components/providers'
 import { PostCard } from '@/components/post-card'
+import { PostAnalyticsPanel } from '@/components/analytics-panel'
 import { CommentThread } from '@/components/comment-thread'
 import { Avatar } from '@/components/ui'
 import type { CommentView, PostView, QueryTrace } from '@/lib/ui-types'
@@ -87,12 +88,14 @@ export default function PostPage({ params }: { params: Promise<{ id: string }> }
           key={post.like_count + '-' + String(post.liked_by_me)}
           post={post}
           linkToDetail={false}
+          surface="post"
           onDeleted={() => {
             setDeleted(true)
             router.prefetch('/feed')
           }}
         />
       )}
+      {post && user && user.id === post.author.id && <PostAnalyticsPanel postId={post.id} />}
       {user ? (
         <form onSubmit={submit} className="flex gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" data-testid="comment-form">
           <Avatar user={user} size={36} />

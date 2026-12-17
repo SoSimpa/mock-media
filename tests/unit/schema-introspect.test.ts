@@ -54,8 +54,15 @@ describe('schema introspect', () => {
 
   it('lesson catalog has the five teaching topics', async () => {
     const { LESSONS, getLesson, lessonSlugs } = await import('@/lib/lessons')
-    expect(lessonSlugs()).toEqual(['hashing', 'jwts', 'joins-feeds', 'indexes-keyset', 'cascades'])
-    expect(LESSONS).toHaveLength(5)
+    expect(lessonSlugs()).toEqual([
+      'hashing',
+      'jwts',
+      'joins-feeds',
+      'indexes-keyset',
+      'cascades',
+      'view-analytics',
+    ])
+    expect(LESSONS).toHaveLength(6)
     expect(getLesson('hashing')?.tryIt[0]?.href).toBe('/signup')
     expect(getLesson('missing')).toBeUndefined()
   })

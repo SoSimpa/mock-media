@@ -114,7 +114,9 @@ const POST_VIEW_COLS = [
   "EXISTS (SELECT 1 FROM likes lm WHERE lm.post_id = p.id AND lm.user_id = @viewer) AS liked_by_me,",
   "(SELECT COUNT(*) FROM reposts r WHERE r.post_id = p.id) AS repost_count,",
   "EXISTS (SELECT 1 FROM reposts rm WHERE rm.post_id = p.id AND rm.user_id = @viewer) AS reposted_by_me,",
-  "EXISTS (SELECT 1 FROM bookmarks bm WHERE bm.post_id = p.id AND bm.user_id = @viewer) AS bookmarked_by_me",
+  "EXISTS (SELECT 1 FROM bookmarks bm WHERE bm.post_id = p.id AND bm.user_id = @viewer) AS bookmarked_by_me,",
+  // Cheap public view count from ETL lifetime rollup (0 until etl:views runs).
+  "COALESCE((SELECT s.views FROM post_stats_lifetime s WHERE s.post_id = p.id), 0) AS view_count",
 ].join("\n  ");
 
 export const SQL = {
@@ -517,6 +519,8 @@ export interface PostView {
   repost_count: number;
   reposted_by_me: boolean;
   bookmarked_by_me: boolean;
+  /** Public lifetime view count from ETL rollup (cheap; 0 until etl:views). */
+  view_count: number;
 }
 
 export interface CommentView {
@@ -616,7 +620,8 @@ type Viewer = number | null | undefined;
  * Post column order (POST_VIEW_COLS):
  * 0 id, 1 body, 2 created_at, 3 edited_at, 4 media_path, 5 media_mime, 6 quote_of_post_id,
  * 7 u.id, 8 username, 9 display_name, 10 bio, 11 avatar_url, 12 u.created_at,
- * 13 like_count, 14 comment_count, 15 liked_by_me, 16 repost_count, 17 reposted_by_me, 18 bookmarked_by_me
+ * 13 like_count, 14 comment_count, 15 liked_by_me, 16 repost_count, 17 reposted_by_me, 18 bookmarked_by_me,
+ * 19 view_count (from post_stats_lifetime)
  */
 function mapPostRow(v: unknown[]): PostView {
   const media_path = (v[4] as string | null) ?? null;
@@ -644,6 +649,7 @@ function mapPostRow(v: unknown[]): PostView {
     repost_count: v[16] as number,
     reposted_by_me: Boolean(v[17]),
     bookmarked_by_me: Boolean(v[18]),
+    view_count: (v[19] as number) ?? 0,
   };
 }
 

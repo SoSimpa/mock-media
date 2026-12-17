@@ -555,6 +555,133 @@ export const api = {
       return null
     }
   },
+
+  /** POST /api/analytics/events — batch view ingest (also used by sendBeacon). */
+  async postViewEvents(events: Array<{
+    event_id: string
+    post_id: number
+    session_id: string
+    surface: 'feed' | 'profile' | 'post'
+    started_at: string
+    dwell_ms: number
+  }>): Promise<{ ok: boolean; accepted: number; duplicates: number; rejected_missing_post: number; trace: QueryTrace[] }> {
+    const r = await request<{
+      ok: boolean
+      accepted: number
+      duplicates: number
+      rejected_missing_post: number
+      trace?: unknown
+    }>('/analytics/events?trace=1', { method: 'POST', body: JSON.stringify({ events }) })
+    return {
+      ok: r.ok,
+      accepted: r.accepted,
+      duplicates: r.duplicates,
+      rejected_missing_post: r.rejected_missing_post,
+      trace: normalizeTrace(r.trace),
+    }
+  },
+
+  /** GET /api/posts/:id/analytics — author only. */
+  async getPostAnalytics(postId: number): Promise<{
+    lifetime: {
+      post_id: number
+      views: number
+      unique_viewers: number
+      total_dwell_ms: number
+      avg_dwell_ms: number
+      p50_dwell_ms: number | null
+      p90_dwell_ms: number | null
+      updated_at: string
+    }
+    days: Array<{
+      post_id: number
+      day: string
+      views: number
+      unique_viewers: number
+      total_dwell_ms: number
+      avg_dwell_ms: number
+      p50_dwell_ms: number | null
+      p90_dwell_ms: number | null
+      updated_at: string
+    }>
+    trace: QueryTrace[]
+  }> {
+    const r = await request<{
+      lifetime: {
+        post_id: number
+        views: number
+        unique_viewers: number
+        total_dwell_ms: number
+        avg_dwell_ms: number
+        p50_dwell_ms: number | null
+        p90_dwell_ms: number | null
+        updated_at: string
+      }
+      days: Array<{
+        post_id: number
+        day: string
+        views: number
+        unique_viewers: number
+        total_dwell_ms: number
+        avg_dwell_ms: number
+        p50_dwell_ms: number | null
+        p90_dwell_ms: number | null
+        updated_at: string
+      }>
+      trace?: unknown
+    }>('/posts/' + postId + '/analytics?trace=1')
+    return { lifetime: r.lifetime, days: r.days ?? [], trace: normalizeTrace(r.trace) }
+  },
+
+  /** GET /api/analytics/dashboard — author top posts. */
+  async getAuthorAnalyticsDashboard(limit = 10): Promise<{
+    top_by_views: Array<{
+      post_id: number
+      body: string
+      created_at: string
+      views: number
+      unique_viewers: number
+      avg_dwell_ms: number
+      total_dwell_ms: number
+    }>
+    top_by_avg_dwell: Array<{
+      post_id: number
+      body: string
+      created_at: string
+      views: number
+      unique_viewers: number
+      avg_dwell_ms: number
+      total_dwell_ms: number
+    }>
+    trace: QueryTrace[]
+  }> {
+    const r = await request<{
+      top_by_views: Array<{
+        post_id: number
+        body: string
+        created_at: string
+        views: number
+        unique_viewers: number
+        avg_dwell_ms: number
+        total_dwell_ms: number
+      }>
+      top_by_avg_dwell: Array<{
+        post_id: number
+        body: string
+        created_at: string
+        views: number
+        unique_viewers: number
+        avg_dwell_ms: number
+        total_dwell_ms: number
+      }>
+      trace?: unknown
+    }>('/analytics/dashboard?limit=' + limit + '&trace=1')
+    return {
+      top_by_views: r.top_by_views ?? [],
+      top_by_avg_dwell: r.top_by_avg_dwell ?? [],
+      trace: normalizeTrace(r.trace),
+    }
+  },
 }
 
 export function getApi() {

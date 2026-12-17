@@ -361,6 +361,7 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
         <PostCard
           key={p.id + '-' + p.like_count + '-' + (p.edited_at ?? '')}
           post={p}
+          surface="profile"
           onChange={(updated) => setPosts((prev) => prev.map((x) => (x.id === updated.id ? updated : x)))}
           onDeleted={(id) => {
             setPosts((prev) => prev.filter((x) => x.id !== id))

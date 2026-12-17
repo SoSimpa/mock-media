@@ -14,7 +14,10 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "db:reset": "tsx scripts/db-reset.ts",
-    "db:seed": "tsx scripts/db-seed.ts"
+    "db:seed": "tsx scripts/db-seed.ts",
+    "etl:views": "tsx scripts/etl-views.ts",
+    "dq:views": "tsx scripts/dq-views.ts",
+    "seed:views": "tsx scripts/seed-view-events.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
