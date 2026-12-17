@@ -89,6 +89,19 @@ export interface PostView {
   view_count: number
   /** Normalized attachments (images + video). Empty when none. */
   media?: MediaItem[]
+  /** Ranked For You — "Why am I seeing this?" breakdown. */
+  rank_explanation?: RankExplanation | null
+}
+
+export interface RankExplanation {
+  score: number
+  engagement: number
+  following: number
+  affinity: number
+  freshness: number
+  seen_penalty: number
+  exploration: number
+  reasons: string[]
 }
 
 export interface CommentView {

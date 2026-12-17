@@ -116,20 +116,17 @@ Demo accounts: every seeded user has password `password123` (e.g. `anton_v`).
 ## Feed and posts
 
 ### GET /api/feed?limit=20&cursor=<opaque>&tab=following|for_you&trace=1
-Home feed tabs, newest first by `(created_at DESC, id DESC)`:
+Home feed tabs:
 
 | `tab` | Behavior |
 |---|---|
-| `following` (default when logged in) | Posts by people the viewer follows **plus the viewer's own posts**. Logged out → empty list + trace note. |
-| `for_you` (default when logged out) | Global chronological discovery feed (everyone). |
+| `following` (default when logged in) | Chronological posts by followees **plus own** — keyset on `(created_at, id)`. Logged out → empty + trace note. |
+| `for_you` (default when logged out) | Ranked discovery (engagement + affinity + time decay). Cursor is a **ranked snapshot** `base64url("r\|<snapshot_id>\|<position>")`. Posts may include `rank_explanation` (“Why am I seeing this?”). See `docs/scoring.md`. |
 
-Pagination is **keyset** on `(created_at, id)`:
-- `cursor` is opaque: `base64url("<created_at>|<id>")` of the last post of the previous page. Omit it for the first page.
-- The query keeps rows where `(p.created_at, p.id) < (:cursor_created_at, :cursor_id)`.
-- Response `200`: `{ "posts": PostView[], "next_cursor": string|null, "tab": "following"|"for_you", "trace"?: QueryTrace[] }`. `next_cursor` is `null` on the last page; otherwise pass it back as `?cursor=` (load-more / infinite scroll).
-- `limit` default 20, max 50 (clamped). Invalid `limit`, malformed `cursor`, or unknown `tab`: `400 VALIDATION_ERROR`.
+- Response `200`: `{ "posts": PostView[], "next_cursor": string|null, "tab": "following"|"for_you", "trace"?: QueryTrace[] }`.
+- `limit` default 20, max 50. Invalid `limit` / `cursor` / `tab`: `400 VALIDATION_ERROR`.
 
-Example: `GET /api/feed?limit=10&tab=following` returns `next_cursor: "MjAyNi0xMi0xNFQyMjo0MDowMC4wMDBafDE4"`; next page `GET /api/feed?limit=10&tab=following&cursor=…`.
+Example: `GET /api/feed?limit=10&tab=following` uses chrono cursors; `tab=for_you` freezes order in `ranked_feed_snapshots` for stable load-more.
 
 Notes on the implemented routes:
 - Trace: `trace` is included only when `?trace=1`.
@@ -221,9 +218,10 @@ Response `200`:
 `fts_query` is what Under the Hood shows. Empty/operator-only `q` → empty result sets + explanatory traces. `q` max 200 chars.
 
 ### GET /api/hashtags/trending?limit=10&trace=1
-Hashtags ranked by `COUNT(post_hashtags)` (frequency, not realtime). Response `{ "hashtags": HashtagView[], "trace"?: QueryTrace[] }`.
+Time-windowed (default 168h), recent-weighted trending (`≤24h×4`, `≤72h×2`, else `×1`). Response `{ "hashtags": HashtagView[], "trace"?: QueryTrace[] }`.
 
 ### GET /api/hashtags/:tag/posts?limit=20&cursor=<opaque>&trace=1
+UI page: `/tags/:tag` (legacy `/hashtag/:tag` redirects).
 Posts tagged with `#tag` (keyset-paged). Response `{ "tag", "posts", "next_cursor", "trace"? }`.
 
 Creating a post extracts `#hashtags` into `hashtags` / `post_hashtags` and `@mentions` into `mentions` (+ mention notifications).

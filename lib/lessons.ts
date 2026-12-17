@@ -116,6 +116,35 @@ export const LESSONS: Lesson[] = [
     ],
     tables: ["users", "posts", "view_events", "likes", "follows"],
   },
+  {
+    slug: "ranked-feed",
+    title: "Ranked For You vs chronological Following",
+    summary: "For You scores posts with engagement, affinity, and time decay — then freezes a snapshot so paging stays stable.",
+    paragraphs: [
+      "Following is still a JOIN on follows ordered by (created_at, id). For You pulls features from post_stats_lifetime (likes, reposts, replies, views, dwell), boosts authors you follow, multiplies hashtag affinity from user_interest, applies time decay, and downranks posts you already viewed. Own, blocked, and muted authors are excluded.",
+      "Scores are computed with configurable weights (lib/ranking-config.ts), diversified by author, with a few exploration slots. The ordered list is written to ranked_feed_snapshots / ranked_feed_items so load-more uses a stable r|snapshot|position cursor. Cold start (no follows/interests) falls back to a trending window. Open Why am I seeing this? on a For You card and Under the Hood for the feature + ranking SQL. Full write-up: docs/scoring.md.",
+    ],
+    tryIt: [
+      {
+        label: "Open For You and Why am I seeing this?",
+        href: "/feed",
+        note: "Log in as anton_v, switch to For You, expand the ranking breakdown on a card.",
+      },
+      { label: "Browse a hashtag page", href: "/tags/ranking", note: "Seed posts use #ranking / #datascience / #feeds." },
+      { label: "Schema: user_interest + ranked_feed_*", href: "/schema#user_interest" },
+    ],
+    tables: [
+      "posts",
+      "post_stats_lifetime",
+      "user_interest",
+      "hashtags",
+      "post_hashtags",
+      "ranked_feed_snapshots",
+      "ranked_feed_items",
+      "follows",
+      "view_events",
+    ],
+  },
 ];
 
 export function getLesson(slug: string): Lesson | undefined {

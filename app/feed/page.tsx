@@ -119,7 +119,7 @@ export default function FeedPage() {
             <p className="text-sm text-slate-500">
               {tab === 'following'
                 ? 'Posts from people you follow, plus your own — keyset-paged.'
-                : 'Discovery feed: latest posts from everyone.'}
+                : 'Ranked discovery — engagement, affinity, time decay (see Under the Hood).'}
             </p>
           </div>
         </div>
@@ -198,6 +198,7 @@ export default function FeedPage() {
               <PostCard
                 key={p.id + '-' + p.like_count + '-' + String(p.liked_by_me)}
                 post={p}
+                showRankWhy={tab === 'for_you'}
                 onDeleted={(id) => setPosts((prev) => (prev ?? []).filter((x) => x.id !== id))}
               />
             ))}
@@ -232,7 +233,7 @@ export default function FeedPage() {
             ) : (
               trending.map((h) => (
                 <li key={h.tag}>
-                  <Link href={'/hashtag/' + encodeURIComponent(h.tag)} className="flex items-center justify-between text-sm hover:underline">
+                  <Link href={'/tags/' + encodeURIComponent(h.tag)} className="flex items-center justify-between text-sm hover:underline">
                     <span className="font-medium text-[#18453B]">#{h.tag}</span>
                     <span className="text-xs text-slate-500">{h.post_count} posts</span>
                   </Link>
@@ -277,8 +278,9 @@ export default function FeedPage() {
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 text-xs leading-5 text-slate-600 shadow-sm">
           <div className="mb-1 text-sm font-semibold text-slate-900">How this feed is built</div>
-          Tabs pick the SQL: Following joins <code>follows</code>; For you is a global keyset page. Load-more
-          passes <code>next_cursor</code> (created_at, id). Open <b>Under the Hood</b> for the live query.
+          Following joins <code>follows</code> (chrono keyset). For you scores posts from{' '}
+          <code>post_stats_lifetime</code> + <code>user_interest</code>, freezes a ranked snapshot, then pages by
+          position. Open <b>Under the Hood</b> for ranking SQL and “Why am I seeing this?” on each card.
         </div>
       </aside>
     </div>

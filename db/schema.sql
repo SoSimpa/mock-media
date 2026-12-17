@@ -318,8 +318,44 @@ CREATE TABLE IF NOT EXISTS post_stats_lifetime (
   avg_dwell_ms     REAL    NOT NULL DEFAULT 0 CHECK (avg_dwell_ms >= 0),
   p50_dwell_ms     INTEGER CHECK (p50_dwell_ms IS NULL OR p50_dwell_ms >= 0),
   p90_dwell_ms     INTEGER CHECK (p90_dwell_ms IS NULL OR p90_dwell_ms >= 0),
+  -- Engagement counters for ranked For You (synced from likes/reposts/comments)
+  likes            INTEGER NOT NULL DEFAULT 0 CHECK (likes >= 0),
+  reposts          INTEGER NOT NULL DEFAULT 0 CHECK (reposts >= 0),
+  replies          INTEGER NOT NULL DEFAULT 0 CHECK (replies >= 0),
   updated_at       TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
+
+-- Per-user hashtag affinity (ETL / incremental from likes, reposts, comments on tagged posts)
+CREATE TABLE IF NOT EXISTS user_interest (
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  hashtag_id  INTEGER NOT NULL REFERENCES hashtags(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  score       REAL    NOT NULL DEFAULT 0 CHECK (score >= 0),
+  updated_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  PRIMARY KEY (user_id, hashtag_id)
+) WITHOUT ROWID;
+
+-- Ranked For You snapshots — freeze ordering so load-more is stable
+CREATE TABLE IF NOT EXISTS ranked_feed_snapshots (
+  id          INTEGER PRIMARY KEY,
+  viewer_id   INTEGER REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  created_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  expires_at  TEXT    NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ranked_feed_items (
+  snapshot_id  INTEGER NOT NULL REFERENCES ranked_feed_snapshots(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  position     INTEGER NOT NULL CHECK (position >= 0),
+  post_id      INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  score        REAL    NOT NULL,
+  engagement   REAL    NOT NULL DEFAULT 0,
+  following    REAL    NOT NULL DEFAULT 0,
+  affinity     REAL    NOT NULL DEFAULT 0,
+  freshness    REAL    NOT NULL DEFAULT 0,
+  seen_penalty REAL    NOT NULL DEFAULT 0,
+  exploration  REAL    NOT NULL DEFAULT 0,
+  reasons_json TEXT    NOT NULL DEFAULT '[]',
+  PRIMARY KEY (snapshot_id, position)
+) WITHOUT ROWID;
 
 CREATE TABLE IF NOT EXISTS etl_watermarks (
   pipeline             TEXT NOT NULL PRIMARY KEY
@@ -407,6 +443,9 @@ CREATE INDEX IF NOT EXISTS idx_view_events_session       ON view_events(session_
 CREATE INDEX IF NOT EXISTS idx_view_events_post_day      ON view_events(post_id, started_at);
 CREATE INDEX IF NOT EXISTS idx_post_stats_daily_day      ON post_stats_daily(day);
 CREATE INDEX IF NOT EXISTS idx_media_post_position       ON media(post_id, position, id);
+CREATE INDEX IF NOT EXISTS idx_user_interest_user_score  ON user_interest(user_id, score DESC, hashtag_id);
+CREATE INDEX IF NOT EXISTS idx_ranked_feed_items_post    ON ranked_feed_items(post_id);
+CREATE INDEX IF NOT EXISTS idx_ranked_feed_snapshots_viewer ON ranked_feed_snapshots(viewer_id, created_at DESC);
 
 -- ---------------------------------------------------------------------------
 -- FTS5 full-text search (users, posts, hashtags)

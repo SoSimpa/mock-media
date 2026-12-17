@@ -28,31 +28,32 @@ describe('feed tabs + keyset paging', () => {
     const following = db.getFeed(1, { limit: 5 })
     expect(following.tab).toBe('following')
     expect(following.posts.length).toBeGreaterThan(0)
-    expect(following.trace.sql).toMatch(/follows/)
+    expect(following.trace[0]!.sql).toMatch(/follows/)
 
     const forYou = db.getFeed(null, { limit: 5 })
     expect(forYou.tab).toBe('for_you')
-    expect(forYou.trace.label).toMatch(/For you/i)
+    expect(forYou.trace.some((t) => /For you/i.test(t.label))).toBe(true)
   })
 
   it('for_you includes posts outside the follow graph', () => {
     const followingIds = new Set(db.getFeed(1, { limit: 50, tab: 'following' }).posts.map((p) => p.id))
     const forYou = db.getFeed(1, { limit: 50, tab: 'for_you' }).posts
-    expect(forYou.length).toBeGreaterThan(followingIds.size)
+    // Ranked For You excludes own posts, so length may be smaller than Following.
     expect(forYou.some((p) => !followingIds.has(p.id))).toBe(true)
+    expect(forYou.every((p) => p.author.id !== 1)).toBe(true)
   })
 
   it('following while logged out is empty with a trace note', () => {
     const r = db.getFeed(null, { tab: 'following' })
     expect(r.posts).toEqual([])
     expect(r.next_cursor).toBeNull()
-    expect(r.trace.note).toMatch(/Log in/i)
+    expect(r.trace[0]!.note).toMatch(/Log in/i)
   })
 
   it('pages with next_cursor without duplicates', () => {
     const page1 = db.getFeed(null, { limit: 5, tab: 'for_you' })
     expect(page1.next_cursor).toBeTruthy()
-    const cursor = db.decodeFeedCursor(page1.next_cursor!)
+    const cursor = db.decodeFeedPageCursor(page1.next_cursor!)
     expect(cursor).toBeTruthy()
     const page2 = db.getFeed(null, { limit: 5, tab: 'for_you', cursor })
     const ids = [...page1.posts, ...page2.posts].map((p) => p.id)
@@ -100,13 +101,11 @@ describe('FTS5 search + trending', () => {
     expect(tags.trace.sql).toMatch(/hashtags_fts MATCH/)
   })
 
-  it('trending hashtags are ordered by post_count', () => {
+  it('trending hashtags use a time window and return rows', () => {
     const { hashtags, trace } = db.getTrendingHashtags(5)
     expect(hashtags.length).toBeGreaterThan(0)
-    for (let i = 1; i < hashtags.length; i++) {
-      expect(hashtags[i - 1].post_count).toBeGreaterThanOrEqual(hashtags[i].post_count)
-    }
-    expect(trace.sql).toMatch(/COUNT/)
+    expect(trace.sql).toMatch(/julianday|window_hours|trend_score/)
+    expect(trace.note).toMatch(/Window/i)
   })
 
   it('createPost extracts hashtags into FTS-backed tables', () => {

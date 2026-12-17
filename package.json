@@ -19,7 +19,8 @@
     "dq:views": "tsx scripts/dq-views.ts",
     "seed:views": "tsx scripts/seed-view-events.ts",
     "warehouse:build": "tsx scripts/warehouse-build.ts",
-    "seed:engagement": "tsx scripts/seed-engagement-activity.ts"
+    "seed:engagement": "tsx scripts/seed-engagement-activity.ts",
+    "etl:interest": "tsx scripts/etl-interest.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

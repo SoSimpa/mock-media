@@ -7,7 +7,7 @@ import { Fragment, type ReactNode } from 'react'
 const TOKEN_RE = /(@[a-z0-9_]{3,30})|(#[a-z0-9_]{1,50})/gi
 
 /**
- * Render post/comment body with @mentions → /profile/:user and #hashtags → /hashtag/:tag.
+ * Render post/comment body with @mentions → /profile/:user and #hashtags → /tags/:tag.
  * No link-preview fetches (arbitrary URL fetching is deferred / skipped).
  */
 export function RichText({ text, className }: { text: string; className?: string }) {
@@ -36,7 +36,7 @@ export function RichText({ text, className }: { text: string; className?: string
       parts.push(
         <Link
           key={key++}
-          href={'/hashtag/' + encodeURIComponent(tag)}
+          href={'/tags/' + encodeURIComponent(tag)}
           className="font-medium text-[#18453B] hover:underline"
           data-testid="hashtag-link"
           onClick={(e) => e.stopPropagation()}

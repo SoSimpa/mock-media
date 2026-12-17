@@ -77,6 +77,7 @@ describe('migrations list', () => {
     expect(ids[0]).toMatch(/^\d+_/)
     expect(ids).toContain('001_m2_foundation')
     expect(ids).toContain('002_m25_view_analytics')
+    expect(ids).toContain('004_ranked_feed_hashtags')
   })
 })
 
@@ -93,8 +94,10 @@ describe('M1 → M2 upgrade path', () => {
     const first = applyPendingMigrations(db)
     expect(first).toContain('001_m2_foundation')
     expect(first).toContain('002_m25_view_analytics')
+    expect(first).toContain('004_ranked_feed_hashtags')
     expect(appliedMigrationIds(db)).toContain('001_m2_foundation')
     expect(appliedMigrationIds(db)).toContain('002_m25_view_analytics')
+    expect(appliedMigrationIds(db)).toContain('004_ranked_feed_hashtags')
 
     const postCols = (db.prepare('PRAGMA table_info(posts)').all() as { name: string }[]).map((c) => c.name)
     expect(postCols).toEqual(expect.arrayContaining(['edited_at', 'media_path', 'media_mime', 'quote_of_post_id']))
@@ -118,6 +121,9 @@ describe('M1 → M2 upgrade path', () => {
       'post_stats_lifetime',
       'etl_watermarks',
       'media',
+      'user_interest',
+      'ranked_feed_snapshots',
+      'ranked_feed_items',
       'users_fts',
       'posts_fts',
       'hashtags_fts',
@@ -159,7 +165,7 @@ describe('db:reset and db:seed scripts', () => {
     })
     expect(result.status, result.stderr + result.stdout).toBe(0)
     expect(result.stdout).toMatch(/users=10/)
-    expect(result.stdout).toMatch(/posts=25/)
+    expect(result.stdout).toMatch(/posts=30/)
 
     const db = new Database(dbPath, { readonly: true })
     expect((db.prepare('SELECT COUNT(*) AS n FROM notifications').get() as { n: number }).n).toBeGreaterThan(0)
