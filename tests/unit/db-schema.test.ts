@@ -52,6 +52,7 @@ describe('lib/db.ts connection (PRAGMA foreign_keys)', () => {
       'bookmarks',
       'comments',
       'conversations',
+      'etl_watermarks',
       'follows',
       'hashtags',
       'likes',
@@ -60,11 +61,14 @@ describe('lib/db.ts connection (PRAGMA foreign_keys)', () => {
       'mutes',
       'notifications',
       'post_hashtags',
+      'post_stats_daily',
+      'post_stats_lifetime',
       'posts',
       'reports',
       'reposts',
       'schema_migrations',
       'users',
+      'view_events',
     ])
     expect(count('users')).toBe(10)
     expect(count('posts')).toBe(25)

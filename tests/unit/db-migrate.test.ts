@@ -76,11 +76,12 @@ describe('migrations list', () => {
     expect(ids.length).toBeGreaterThanOrEqual(1)
     expect(ids[0]).toMatch(/^\d+_/)
     expect(ids).toContain('001_m2_foundation')
+    expect(ids).toContain('002_m25_view_analytics')
   })
 })
 
 describe('M1 → M2 upgrade path', () => {
-  it('applies 001_m2_foundation and is idempotent on a second run', () => {
+  it('applies 001_m2_foundation (+ later migrations) and is idempotent on a second run', () => {
     const db = new Database(dbPath)
     db.pragma('foreign_keys = ON')
     db.exec(M1_SCHEMA)
@@ -91,7 +92,9 @@ describe('M1 → M2 upgrade path', () => {
 
     const first = applyPendingMigrations(db)
     expect(first).toContain('001_m2_foundation')
+    expect(first).toContain('002_m25_view_analytics')
     expect(appliedMigrationIds(db)).toContain('001_m2_foundation')
+    expect(appliedMigrationIds(db)).toContain('002_m25_view_analytics')
 
     const postCols = (db.prepare('PRAGMA table_info(posts)').all() as { name: string }[]).map((c) => c.name)
     expect(postCols).toEqual(expect.arrayContaining(['edited_at', 'media_path', 'media_mime', 'quote_of_post_id']))
@@ -110,6 +113,10 @@ describe('M1 → M2 upgrade path', () => {
       'blocks',
       'mutes',
       'reports',
+      'view_events',
+      'post_stats_daily',
+      'post_stats_lifetime',
+      'etl_watermarks',
       'users_fts',
       'posts_fts',
       'hashtags_fts',

@@ -70,6 +70,8 @@ export interface PostView {
   repost_count: number
   reposted_by_me: boolean
   bookmarked_by_me: boolean
+  /** Public lifetime view count from ETL rollup (0 until etl:views). */
+  view_count: number
 }
 
 export interface CommentView {

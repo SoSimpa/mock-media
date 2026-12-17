@@ -41,3 +41,5 @@ export function resetRateLimits() {
 /** Login / signup: per-client window. Limits are high enough for local E2E suites but still block hammering. */
 export const LOGIN_RATE = { limit: 20, windowMs: 60_000 } as const;
 export const SIGNUP_RATE = { limit: 40, windowMs: 60_000 } as const;
+/** Analytics batch ingest (client flush + sendBeacon). */
+export const ANALYTICS_INGEST_RATE = { limit: 120, windowMs: 60_000 } as const;

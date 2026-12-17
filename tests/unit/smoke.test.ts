@@ -37,6 +37,7 @@ describe('QA smoke: database files', () => {
       'bookmarks',
       'comments',
       'conversations',
+      'etl_watermarks',
       'follows',
       'hashtags',
       'likes',
@@ -45,11 +46,14 @@ describe('QA smoke: database files', () => {
       'mutes',
       'notifications',
       'post_hashtags',
+      'post_stats_daily',
+      'post_stats_lifetime',
       'posts',
       'reports',
       'reposts',
       'schema_migrations',
       'users',
+      'view_events',
     ])
     expect(
       (

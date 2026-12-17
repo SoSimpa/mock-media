@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useCallback, useEffect, useState } from 'react'
 import {
+  BarChart3,
   Bell,
   BookOpen,
   Bookmark,
@@ -65,6 +66,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     ...(authReady && user ? [{ href: '/messages', label: 'DMs', icon: Mail }] : []),
     { href: '/compose', label: 'Compose', icon: PenSquare },
     ...(authReady && user ? [{ href: '/bookmarks', label: 'Saved', icon: Bookmark }] : []),
+    ...(authReady && user ? [{ href: '/analytics', label: 'Analytics', icon: BarChart3 }] : []),
     { href: '/learn', label: 'Learn', icon: BookOpen },
     { href: '/schema', label: 'Schema', icon: Table2 },
     ...(authReady && user ? [{ href: '/profile/' + user.username, label: 'Profile', icon: UserIcon }] : []),

@@ -86,6 +86,21 @@ export const LESSONS: Lesson[] = [
     ],
     tables: ["posts", "comments", "likes", "follows", "users"],
   },
+  {
+    slug: "view-analytics",
+    title: "Raw events, rollups, and watermarks",
+    summary: "Views land in append-only view_events; ETL with a watermark builds daily and lifetime aggregates authors can read.",
+    paragraphs: [
+      "The client counts a view when a post is ≥50% visible for one second, then tracks dwell while it stays visible and the tab is focused (capped at five minutes). Batches POST to /api/analytics/events with a client event_id so retries are idempotent (INSERT OR IGNORE). sendBeacon covers pagehide.",
+      "Raw rows stay in view_events. npm run etl:views reads a watermark on (ingested_at, event_id), recomputes dirty (post_id, day) keys into post_stats_daily and post_stats_lifetime, then advances the watermark. Re-running the same window is a no-op; --rebuild clears rollups and recomputes from scratch. Authors see aggregates only — never a who-viewed list. Public surfaces may show a cheap view_count from the lifetime rollup.",
+    ],
+    tryIt: [
+      { label: "Open a post and wait ~1s", href: "/feed", note: "IntersectionObserver fires; check Network for /api/analytics/events." },
+      { label: "Author analytics dashboard", href: "/analytics", note: "After npm run etl:views, top-by-views / avg dwell appear." },
+      { label: "Schema: view_events", href: "/schema#view_events" },
+    ],
+    tables: ["view_events", "post_stats_daily", "post_stats_lifetime", "etl_watermarks"],
+  },
 ];
 
 export function getLesson(slug: string): Lesson | undefined {

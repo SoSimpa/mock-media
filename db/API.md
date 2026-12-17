@@ -23,7 +23,7 @@ Status: contract for Milestone 2 wire-up. Shapes mirror `lib/ui-types.ts` (`Publ
 
 ```ts
 PublicUser         = { id, username, display_name, bio: string|null, avatar_url: string|null, created_at }
-PostView           = { id, body, created_at, edited_at: string|null, media_path, media_mime, media_url, quote_of_post_id, quoted_post: PostView|null, author: PublicUser, like_count, comment_count, liked_by_me, repost_count, reposted_by_me, bookmarked_by_me }
+PostView           = { id, body, created_at, edited_at: string|null, media_path, media_mime, media_url, quote_of_post_id, quoted_post: PostView|null, author: PublicUser, like_count, comment_count, liked_by_me, repost_count, reposted_by_me, bookmarked_by_me, view_count }
 CommentView        = { id, post_id, parent_comment_id: number|null, body, created_at, edited_at: string|null, author: PublicUser }
 ProfileView        = { user: PublicUser, follower_count, following_count, post_count, is_following, is_me, is_blocked_by_me, has_blocked_me, is_muted_by_me }
 ConversationView   = { id, created_at, updated_at, other_user: PublicUser, last_body, last_created_at, last_sender_id, unread_count }
@@ -379,7 +379,50 @@ Cannot report your own post (`400`).
 | PUT/DELETE mute | `muteUser` / `unmuteUser` |
 | POST report | `reportPost` |
 
+## View analytics (Milestone 2.5)
+
+Local-only pipeline: IntersectionObserver client → append-only `view_events` → `npm run etl:views` → `post_stats_daily` / `post_stats_lifetime`. Authors see aggregates only (never who-viewed). Public `PostView.view_count` is the cheap lifetime rollup (0 until ETL runs). See `db/EXPLAIN_ANALYTICS.md`.
+
+### POST /api/analytics/events
+Batch ingest (auth optional). Rate-limited (~120 batches/min/IP).
+Request:
+```json
+{
+  "events": [
+    {
+      "event_id": "e_<uuid>",
+      "post_id": 1,
+      "session_id": "s_<id>",
+      "surface": "feed|profile|post",
+      "started_at": "2026-12-10T12:00:00.000Z",
+      "dwell_ms": 2500
+    }
+  ]
+}
+```
+- Max 50 events/batch. `event_id` / `session_id`: 8–64 `[A-Za-z0-9_-]`.
+- `dwell_ms`: integer 0–300000 (5 min cap). `viewer_id` must **not** be sent — taken from the JWT cookie when present.
+- Idempotent: `INSERT OR IGNORE` on `event_id`. Missing `post_id` rows are skipped (counted in `rejected_missing_post`).
+- Response `200`: `{ ok, accepted, duplicates, rejected_missing_post, trace? }`. Bad payload → `400`. Also accepts `sendBeacon` (`text/plain` / bare JSON).
+
+### GET /api/posts/:id/analytics?trace=1  (auth, author only)
+Response `200`: `{ post_id, lifetime: PostStats, days: PostStatsDaily[], trace? }`.
+`403 FORBIDDEN` if not the author. `404` if missing. No viewer identity list is ever returned.
+
+### GET /api/analytics/dashboard?limit=10&trace=1  (auth)
+Author top posts by views and by avg dwell (from `post_stats_lifetime`).
+Response `200`: `{ top_by_views, top_by_avg_dwell, trace? }`.
+
+### Scripts
+| Command | Purpose |
+|---|---|
+| `npm run seed:views -- --count=100000` | Synthetic realistic `view_events` |
+| `npm run etl:views` | Incremental watermark ETL (idempotent) |
+| `npm run etl:views -- --rebuild` | Full recompute (`--backfill` alias) |
+| `npm run dq:views` | DQ checks — exits non-zero on failure |
+
 ## Skips (this surface)
 
 - **Link previews** for URLs in post/comment bodies are skipped: they would require fetching arbitrary remote URLs server-side.
 - **Realtime DMs / live notifications** — refresh/navigation only (local beta). A future live-service overhaul would add push/websockets.
+- **Who-viewed lists** — intentionally omitted for privacy; authors get aggregates only.
