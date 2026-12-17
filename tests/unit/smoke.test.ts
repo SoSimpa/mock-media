@@ -27,10 +27,37 @@ describe('QA smoke: database files', () => {
     const db = new Database(':memory:')
     db.exec(fs.readFileSync(schemaPath, 'utf8'))
     const tables = db
-      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '%_fts%' ORDER BY name",
+      )
       .all()
       .map((r) => (r as { name: string }).name)
-    expect(tables).toEqual(['comments', 'follows', 'likes', 'posts', 'users'])
+    expect(tables).toEqual([
+      'blocks',
+      'bookmarks',
+      'comments',
+      'conversations',
+      'follows',
+      'hashtags',
+      'likes',
+      'mentions',
+      'messages',
+      'mutes',
+      'notifications',
+      'post_hashtags',
+      'posts',
+      'reports',
+      'reposts',
+      'schema_migrations',
+      'users',
+    ])
+    expect(
+      (
+        db
+          .prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name IN ('users_fts','posts_fts','hashtags_fts')")
+          .get() as { n: number }
+      ).n,
+    ).toBe(3)
     db.close()
   })
 })

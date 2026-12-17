@@ -1,7 +1,7 @@
 -- db/schema.sql — Mock Media relational schema (SQLite 3.37+)
 -- Owner: Database Manager.
 --
--- Apply with:  sqlite3 db/app.db < db/schema.sql
+-- Apply with:  npm run db:reset   (or: sqlite3 data/app.db < db/schema.sql)
 --
 -- IMPORTANT: SQLite enforces foreign keys only when "PRAGMA foreign_keys = ON"
 -- is set on EACH connection (it is OFF by default, and the setting is not
@@ -22,11 +22,24 @@
 --   which gives case-insensitive uniqueness without a separate index.
 -- * Passwords: only bcrypt hashes are stored (password_hash), never plaintext.
 --   A bcrypt hash is 60 chars: $2b$<cost>$<22-char salt><31-char hash>.
+-- * Milestone 2 additions: edited_at, media paths, quotes, hashtags/mentions,
+--   reposts/bookmarks, notifications, DMs, blocks/mutes/reports, FTS5 search.
+-- * Keyset paging convention (feeds, notifications, DMs, search): order by
+--   (created_at DESC, id DESC) and page with (created_at, id) < (?, ?).
 
 PRAGMA foreign_keys = ON;
 
 -- ---------------------------------------------------------------------------
+-- schema_migrations (applied by lib/migrate.ts; stamped on fresh installs)
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS schema_migrations (
+  id          TEXT    NOT NULL PRIMARY KEY,
+  applied_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+-- ---------------------------------------------------------------------------
 -- users
+-- Profile fields: display_name, bio, avatar_url (http(s) or site-relative).
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS users (
   id            INTEGER PRIMARY KEY,
@@ -64,13 +77,30 @@ CREATE TABLE IF NOT EXISTS users (
 
 -- ---------------------------------------------------------------------------
 -- posts
+-- edited_at: NULL until the author edits the body.
+-- media_path: relative path under uploads/ (local disk only; no remote fetch).
+-- quote_of_post_id: optional quote-tweet of another post.
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS posts (
-  id            INTEGER PRIMARY KEY,
-  author_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
-  body          TEXT    NOT NULL CHECK (length(trim(body)) BETWEEN 1 AND 280),
-  created_at    TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-  updated_at    TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  id                INTEGER PRIMARY KEY,
+  author_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  body              TEXT    NOT NULL CHECK (length(trim(body)) BETWEEN 1 AND 280),
+  media_path        TEXT    CHECK (media_path IS NULL OR (
+                          length(media_path) BETWEEN 1 AND 512
+                          AND media_path NOT LIKE '/%'
+                          AND media_path NOT LIKE '%..%'
+                          AND instr(media_path, char(92)) = 0
+                          AND media_path NOT GLOB '*[^a-zA-Z0-9._/-]*'
+                        )),
+  media_mime        TEXT    CHECK (media_mime IS NULL OR media_mime IN (
+                          'image/jpeg', 'image/png', 'image/webp', 'image/gif'
+                        )),
+  quote_of_post_id  INTEGER REFERENCES posts(id) ON DELETE SET NULL ON UPDATE CASCADE,
+  edited_at         TEXT,
+  created_at        TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at        TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  CHECK (media_path IS NULL OR media_mime IS NOT NULL),
+  CHECK (media_mime IS NULL OR media_path IS NOT NULL)
 );
 
 -- ---------------------------------------------------------------------------
@@ -82,6 +112,7 @@ CREATE TABLE IF NOT EXISTS comments (
   author_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
   parent_comment_id INTEGER,
   body              TEXT    NOT NULL CHECK (length(trim(body)) BETWEEN 1 AND 280),
+  edited_at         TEXT,
   created_at        TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   updated_at        TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   CHECK (parent_comment_id IS NULL OR parent_comment_id <> id),
@@ -114,12 +145,140 @@ CREATE TABLE IF NOT EXISTS follows (
 ) WITHOUT ROWID;
 
 -- ---------------------------------------------------------------------------
+-- hashtags + post_hashtags (extracted from post bodies; trending / search)
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS hashtags (
+  id          INTEGER PRIMARY KEY,
+  tag         TEXT    NOT NULL UNIQUE
+                      CHECK (length(tag) BETWEEN 1 AND 50)
+                      CHECK (tag = lower(tag))
+                      CHECK (tag NOT GLOB '*[^a-z0-9_]*'),
+  created_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE TABLE IF NOT EXISTS post_hashtags (
+  post_id     INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  hashtag_id  INTEGER NOT NULL REFERENCES hashtags(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  PRIMARY KEY (post_id, hashtag_id)
+) WITHOUT ROWID;
+
+-- ---------------------------------------------------------------------------
+-- mentions (@user in a post or comment body)
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS mentions (
+  id                 INTEGER PRIMARY KEY,
+  mentioned_user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  post_id            INTEGER REFERENCES posts(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  comment_id         INTEGER REFERENCES comments(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  created_at         TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  CHECK (
+    (post_id IS NOT NULL AND comment_id IS NULL)
+    OR (post_id IS NULL AND comment_id IS NOT NULL)
+  )
+);
+
+-- ---------------------------------------------------------------------------
+-- reposts (simple reshare; quotes live on posts.quote_of_post_id)
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS reposts (
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  post_id     INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  created_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  PRIMARY KEY (user_id, post_id)
+) WITHOUT ROWID;
+
+-- ---------------------------------------------------------------------------
+-- bookmarks (saved posts)
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS bookmarks (
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  post_id     INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  created_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  PRIMARY KEY (user_id, post_id)
+) WITHOUT ROWID;
+
+-- ---------------------------------------------------------------------------
+-- notifications (recipient = user_id; actor performed the action)
+-- Keyset page on (created_at, id).
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS notifications (
+  id          INTEGER PRIMARY KEY,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  actor_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  type        TEXT    NOT NULL CHECK (type IN (
+                    'like', 'follow', 'comment', 'mention', 'repost', 'quote', 'message'
+                  )),
+  post_id     INTEGER REFERENCES posts(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  comment_id  INTEGER REFERENCES comments(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  read_at     TEXT,
+  created_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  CHECK (user_id <> actor_id)
+);
+
+-- ---------------------------------------------------------------------------
+-- DMs: one conversation per unordered pair; messages keyset on (created_at, id)
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS conversations (
+  id          INTEGER PRIMARY KEY,
+  user_a_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  user_b_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  created_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  CHECK (user_a_id < user_b_id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_conversations_pair ON conversations(user_a_id, user_b_id);
+
+CREATE TABLE IF NOT EXISTS messages (
+  id               INTEGER PRIMARY KEY,
+  conversation_id  INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  sender_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  body             TEXT    NOT NULL CHECK (length(trim(body)) BETWEEN 1 AND 2000),
+  read_at          TEXT,
+  created_at       TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+-- ---------------------------------------------------------------------------
+-- blocks / mutes / reports (moderation)
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS blocks (
+  blocker_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  blocked_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  created_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  PRIMARY KEY (blocker_id, blocked_id),
+  CHECK (blocker_id <> blocked_id)
+) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS mutes (
+  muter_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  muted_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  created_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  PRIMARY KEY (muter_id, muted_id),
+  CHECK (muter_id <> muted_id)
+) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS reports (
+  id                 INTEGER PRIMARY KEY,
+  reporter_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  reported_user_id   INTEGER REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  post_id            INTEGER REFERENCES posts(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  comment_id         INTEGER REFERENCES comments(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  reason             TEXT    NOT NULL CHECK (length(trim(reason)) BETWEEN 1 AND 500),
+  created_at         TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  CHECK (
+    reported_user_id IS NOT NULL
+    OR post_id IS NOT NULL
+    OR comment_id IS NOT NULL
+  )
+);
+
+-- ---------------------------------------------------------------------------
 -- Indexes for real query patterns
 -- ---------------------------------------------------------------------------
 -- Profile page: a user's posts, newest first.
 CREATE INDEX IF NOT EXISTS idx_posts_author_created   ON posts(author_id, created_at DESC, id DESC);
 -- Global/home feed ordering by time, and keyset paging: (created_at, id) < (?, ?).
 CREATE INDEX IF NOT EXISTS idx_posts_created          ON posts(created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_posts_quote_of         ON posts(quote_of_post_id);
 -- Post detail: a post's comments in chronological order; FK index on post_id.
 CREATE INDEX IF NOT EXISTS idx_comments_post_created  ON comments(post_id, created_at, id);
 -- FK index: comments by author.
@@ -130,6 +289,89 @@ CREATE INDEX IF NOT EXISTS idx_comments_parent        ON comments(parent_comment
 CREATE INDEX IF NOT EXISTS idx_likes_post             ON likes(post_id);
 -- FK index: "who follows X" / follower counts (PK covers "who does X follow").
 CREATE INDEX IF NOT EXISTS idx_follows_followee       ON follows(followee_id);
+-- Hashtags / mentions
+CREATE INDEX IF NOT EXISTS idx_post_hashtags_hashtag  ON post_hashtags(hashtag_id);
+CREATE INDEX IF NOT EXISTS idx_mentions_user          ON mentions(mentioned_user_id);
+CREATE INDEX IF NOT EXISTS idx_mentions_post          ON mentions(post_id);
+-- Reposts / bookmarks
+CREATE INDEX IF NOT EXISTS idx_reposts_post           ON reposts(post_id);
+CREATE INDEX IF NOT EXISTS idx_bookmarks_post         ON bookmarks(post_id);
+CREATE INDEX IF NOT EXISTS idx_bookmarks_user_created ON bookmarks(user_id, created_at DESC, post_id DESC);
+-- Notifications keyset: unread first is an app concern; index supports recipient paging.
+CREATE INDEX IF NOT EXISTS idx_notifications_user_created ON notifications(user_id, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_notifications_unread  ON notifications(user_id, read_at, created_at DESC);
+-- DMs
+CREATE INDEX IF NOT EXISTS idx_messages_conversation_created ON messages(conversation_id, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_conversations_user_a   ON conversations(user_a_id);
+CREATE INDEX IF NOT EXISTS idx_conversations_user_b   ON conversations(user_b_id);
+-- Moderation
+CREATE INDEX IF NOT EXISTS idx_blocks_blocked         ON blocks(blocked_id);
+CREATE INDEX IF NOT EXISTS idx_mutes_muted            ON mutes(muted_id);
+CREATE INDEX IF NOT EXISTS idx_reports_reporter       ON reports(reporter_id);
+
+-- ---------------------------------------------------------------------------
+-- FTS5 full-text search (users, posts, hashtags)
+-- content= keeps the external table as source of truth; triggers sync changes.
+-- ---------------------------------------------------------------------------
+CREATE VIRTUAL TABLE IF NOT EXISTS users_fts USING fts5(
+  username,
+  display_name,
+  bio,
+  content='users',
+  content_rowid='id'
+);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS posts_fts USING fts5(
+  body,
+  content='posts',
+  content_rowid='id'
+);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS hashtags_fts USING fts5(
+  tag,
+  content='hashtags',
+  content_rowid='id'
+);
+
+-- users FTS sync
+CREATE TRIGGER IF NOT EXISTS trg_users_fts_ai AFTER INSERT ON users BEGIN
+  INSERT INTO users_fts(rowid, username, display_name, bio)
+  VALUES (NEW.id, NEW.username, NEW.display_name, COALESCE(NEW.bio, ''));
+END;
+CREATE TRIGGER IF NOT EXISTS trg_users_fts_ad AFTER DELETE ON users BEGIN
+  INSERT INTO users_fts(users_fts, rowid, username, display_name, bio)
+  VALUES ('delete', OLD.id, OLD.username, OLD.display_name, COALESCE(OLD.bio, ''));
+END;
+CREATE TRIGGER IF NOT EXISTS trg_users_fts_au AFTER UPDATE OF username, display_name, bio ON users BEGIN
+  INSERT INTO users_fts(users_fts, rowid, username, display_name, bio)
+  VALUES ('delete', OLD.id, OLD.username, OLD.display_name, COALESCE(OLD.bio, ''));
+  INSERT INTO users_fts(rowid, username, display_name, bio)
+  VALUES (NEW.id, NEW.username, NEW.display_name, COALESCE(NEW.bio, ''));
+END;
+
+-- posts FTS sync
+CREATE TRIGGER IF NOT EXISTS trg_posts_fts_ai AFTER INSERT ON posts BEGIN
+  INSERT INTO posts_fts(rowid, body) VALUES (NEW.id, NEW.body);
+END;
+CREATE TRIGGER IF NOT EXISTS trg_posts_fts_ad AFTER DELETE ON posts BEGIN
+  INSERT INTO posts_fts(posts_fts, rowid, body) VALUES ('delete', OLD.id, OLD.body);
+END;
+CREATE TRIGGER IF NOT EXISTS trg_posts_fts_au AFTER UPDATE OF body ON posts BEGIN
+  INSERT INTO posts_fts(posts_fts, rowid, body) VALUES ('delete', OLD.id, OLD.body);
+  INSERT INTO posts_fts(rowid, body) VALUES (NEW.id, NEW.body);
+END;
+
+-- hashtags FTS sync
+CREATE TRIGGER IF NOT EXISTS trg_hashtags_fts_ai AFTER INSERT ON hashtags BEGIN
+  INSERT INTO hashtags_fts(rowid, tag) VALUES (NEW.id, NEW.tag);
+END;
+CREATE TRIGGER IF NOT EXISTS trg_hashtags_fts_ad AFTER DELETE ON hashtags BEGIN
+  INSERT INTO hashtags_fts(hashtags_fts, rowid, tag) VALUES ('delete', OLD.id, OLD.tag);
+END;
+CREATE TRIGGER IF NOT EXISTS trg_hashtags_fts_au AFTER UPDATE OF tag ON hashtags BEGIN
+  INSERT INTO hashtags_fts(hashtags_fts, rowid, tag) VALUES ('delete', OLD.id, OLD.tag);
+  INSERT INTO hashtags_fts(rowid, tag) VALUES (NEW.id, NEW.tag);
+END;
 
 -- ---------------------------------------------------------------------------
 -- updated_at triggers (SQLite has no ON UPDATE column clause)
@@ -153,6 +395,13 @@ AFTER UPDATE ON comments FOR EACH ROW
 WHEN NEW.updated_at = OLD.updated_at
 BEGIN
   UPDATE comments SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = NEW.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_conversations_updated_at
+AFTER UPDATE ON conversations FOR EACH ROW
+WHEN NEW.updated_at = OLD.updated_at
+BEGIN
+  UPDATE conversations SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = NEW.id;
 END;
 
 -- A comment's parent is fixed at insert time. Inserts cannot create cycles
