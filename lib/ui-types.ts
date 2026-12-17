@@ -58,10 +58,18 @@ export interface PostView {
   body: string
   created_at: string
   edited_at: string | null
+  media_path: string | null
+  media_mime: string | null
+  media_url: string | null
+  quote_of_post_id: number | null
+  quoted_post: PostView | null
   author: PublicUser
   like_count: number
   comment_count: number
   liked_by_me: boolean
+  repost_count: number
+  reposted_by_me: boolean
+  bookmarked_by_me: boolean
 }
 
 export interface CommentView {

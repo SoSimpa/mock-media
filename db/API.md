@@ -23,7 +23,7 @@ Status: contract for Milestone 2 wire-up. Shapes mirror `lib/ui-types.ts` (`Publ
 
 ```ts
 PublicUser         = { id, username, display_name, bio: string|null, avatar_url: string|null, created_at }
-PostView           = { id, body, created_at, edited_at: string|null, author: PublicUser, like_count, comment_count, liked_by_me }
+PostView           = { id, body, created_at, edited_at: string|null, media_path, media_mime, media_url, quote_of_post_id, quoted_post: PostView|null, author: PublicUser, like_count, comment_count, liked_by_me, repost_count, reposted_by_me, bookmarked_by_me }
 CommentView        = { id, post_id, parent_comment_id: number|null, body, created_at, edited_at: string|null, author: PublicUser }
 ProfileView        = { user: PublicUser, follower_count, following_count, post_count, is_following, is_me }
 SuggestedUser      = PublicUser & { is_following, follower_count }
@@ -134,7 +134,10 @@ Notes on the implemented routes:
 - Unknown routes/ids return the JSON error shape with `404 NOT_FOUND`.
 
 ### POST /api/posts  (auth)
-Request: `{ "body": "Hello world" }` (1–280 chars after trim). Response `201`: `{ "post": PostView }`.
+Request: `{ "body": "Hello world", "media_path"?: string, "media_mime"?: "image/jpeg"|"image/png"|"image/webp"|"image/gif", "quote_of_post_id"?: number }` (1–280 chars after trim).
+- `media_path` / `media_mime` must be set together and reference a file you just uploaded under `posts/<yourUserId>/…` via `POST /api/uploads`.
+- `quote_of_post_id` creates a quote post (notifies the original author with type `quote`).
+Response `201`: `{ "post": PostView }`.
 
 ### GET /api/posts/:id?trace=1
 Response `200`: `{ "post": PostView, "trace"?: QueryTrace[] }`. `404 NOT_FOUND` if missing.
@@ -180,7 +183,7 @@ Response `200`: `{ "profile": ProfileView, "trace"?: QueryTrace[] }`. `404` if u
 Edit profile fields. Request: `{ "display_name": "…", "bio": "…" | null, "avatar_url": "https://…" | "/path.png" | null }`.
 - `display_name`: 1–50 chars after trim (required).
 - `bio`: optional, max 280; empty/null clears.
-- `avatar_url`: optional http(s) or site-relative path (`isValidAvatarUrl`); empty/null clears. Binary image upload storage is deferred to the media PR — this field stores a URL/path only.
+- `avatar_url`: optional http(s) or site-relative path (`isValidAvatarUrl`), including `/api/media/avatars/…` from `POST /api/uploads`; empty/null clears.
 Response `200`: `{ "profile": ProfileView, "trace": QueryTrace[] }`. `403` if the path username is not the session user.
 
 ### GET /api/users/:username/posts?trace=1
@@ -223,7 +226,7 @@ Creating a post extracts `#hashtags` into `hashtags` / `post_hashtags` and `@men
 
 ## Notifications
 
-Types: `like`, `follow`, `comment`, `mention` (also seed demos: `repost`, `quote`, `message`). Recipient ≠ actor (CHECK). Written as side effects of like / follow / comment / @mention (only when the insert actually changes a row).
+Types: `like`, `follow`, `comment`, `mention`, `repost`, `quote` (also seed demos: `message`). Recipient ≠ actor (CHECK). Written as side effects of like / follow / comment / @mention / repost / quote (only when the insert actually changes a row).
 
 ### GET /api/notifications?limit=20&cursor=<opaque>&trace=1  (auth)
 Keyset inbox for the viewer. Response:
@@ -283,9 +286,39 @@ Demo only; would be removed or admin-gated in a real app.
 | PATCH /api/comments/:id | `updateComment` |
 | DELETE /api/comments/:id | `deleteComment` |
 | PUT/DELETE like | `likePost` / `unlikePost` (like notification on new like) |
+| PUT/DELETE repost | `repostPost` / `unrepostPost` (repost notification on new repost) |
+| PUT/DELETE bookmark | `bookmarkPost` / `unbookmarkPost` |
+| GET /api/bookmarks | `getBookmarks` |
+| POST /api/uploads | `saveImageUpload` (`lib/uploads.ts`) |
+| GET /api/media/… | `readUpload` |
 | PUT/DELETE follow | `followUser` / `unfollowUser` (follow notification on new follow) |
+
+## Media uploads (local disk)
+
+### POST /api/uploads  (auth)
+`multipart/form-data` with `file` (required) and optional `purpose` = `post` | `avatar` (default `post`).
+- Allowed MIME (magic-byte sniffed): `image/jpeg`, `image/png`, `image/webp`, `image/gif`.
+- Max size: 2 MB. Stored under gitignored `uploads/<purpose>s/<userId>/<uuid>.<ext>`.
+Response `201`: `{ "media_path", "media_mime", "url", "bytes", "purpose", "trace" }` where `url` is `/api/media/<media_path>`.
+
+### GET /api/media/[...path]
+Serves a stored upload. Path must match `posts|avatars/<userId>/<uuid>.(jpg|png|webp|gif)`. Path traversal / wrong type → `404`. Headers: `X-Content-Type-Options: nosniff`, `Content-Disposition: inline`.
+
+## Reposts, quotes, bookmarks
+
+### PUT /api/posts/:id/repost  (auth) / DELETE /api/posts/:id/repost  (auth)
+Idempotent repost / unrepost (`INSERT … ON CONFLICT DO NOTHING` / `DELETE`). Response `{ "post_id", "reposted_by_me", "repost_count", "trace" }`. New repost notifies the author (`type: repost`) when actor ≠ author.
+
+Quotes are normal posts with `quote_of_post_id` set via `POST /api/posts` (see above). `PostView.quoted_post` is filled one level deep.
+
+### PUT /api/posts/:id/bookmark  (auth) / DELETE /api/posts/:id/bookmark  (auth)
+Idempotent save / unsave. Response `{ "post_id", "bookmarked_by_me", "trace" }`. Private — no notification.
+
+### GET /api/bookmarks?limit=20&cursor=<opaque>&trace=1  (auth)
+Viewer's saved posts, newest bookmark first (keyset on bookmark `created_at` + `post_id`). Response `{ "posts", "next_cursor", "trace"? }`.
+
+`PostView` also includes `media_path`, `media_mime`, `media_url`, `quote_of_post_id`, `quoted_post`, `repost_count`, `reposted_by_me`, `bookmarked_by_me`.
 
 ## Skips (this surface)
 
 - **Link previews** for URLs in post/comment bodies are skipped: they would require fetching arbitrary remote URLs server-side.
-- **Binary avatar / media upload storage** is deferred to the media PR; profile edit accepts `avatar_url` as URL or path only.

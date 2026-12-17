@@ -17,6 +17,13 @@ import Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
 import { applyPendingMigrations, hasUsersTable, stampAllMigrations } from "./migrate";
+import {
+  assertSafeRelPath,
+  mediaUrlForPath,
+  readUpload,
+  tryDeleteUpload,
+  UploadError,
+} from "./uploads";
 
 // ---------------------------------------------------------------------------
 // Connection
@@ -76,13 +83,20 @@ export function closeDb() {
 
 const PUBLIC_USER_COLS = "u.id, u.username, u.display_name, u.bio, u.avatar_url, u.created_at";
 
-/** Columns that turn a posts row p into a PostView (counts + liked_by_me). */
+/**
+ * Columns that turn a posts row p into a PostView (counts + viewer flags).
+ * Order is fixed for postRows() raw mapping — keep in sync with that helper.
+ */
 const POST_VIEW_COLS = [
   "p.id, p.body, p.created_at, p.edited_at,",
+  "p.media_path, p.media_mime, p.quote_of_post_id,",
   `${PUBLIC_USER_COLS},`,
   "(SELECT COUNT(*) FROM likes l WHERE l.post_id = p.id)        AS like_count,",
   "(SELECT COUNT(*) FROM comments c WHERE c.post_id = p.id)     AS comment_count,",
-  "EXISTS (SELECT 1 FROM likes lm WHERE lm.post_id = p.id AND lm.user_id = @viewer) AS liked_by_me",
+  "EXISTS (SELECT 1 FROM likes lm WHERE lm.post_id = p.id AND lm.user_id = @viewer) AS liked_by_me,",
+  "(SELECT COUNT(*) FROM reposts r WHERE r.post_id = p.id) AS repost_count,",
+  "EXISTS (SELECT 1 FROM reposts rm WHERE rm.post_id = p.id AND rm.user_id = @viewer) AS reposted_by_me,",
+  "EXISTS (SELECT 1 FROM bookmarks bm WHERE bm.post_id = p.id AND bm.user_id = @viewer) AS bookmarked_by_me",
 ].join("\n  ");
 
 export const SQL = {
@@ -284,7 +298,10 @@ export const SQL = {
   likeCount: "SELECT COUNT(*) AS like_count FROM likes WHERE post_id = @post_id",
   followerCount: "SELECT COUNT(*) AS follower_count FROM follows WHERE followee_id = @user_id",
 
-  insertPost: "INSERT INTO posts (author_id, body) VALUES (@author_id, @body)",
+  insertPost: [
+    "INSERT INTO posts (author_id, body, media_path, media_mime, quote_of_post_id)",
+    "VALUES (@author_id, @body, @media_path, @media_mime, @quote_of_post_id)",
+  ].join(" "),
   updatePost: [
     "UPDATE posts SET body = @body,",
     "  edited_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),",
@@ -310,8 +327,26 @@ export const SQL = {
 
   likePost: "INSERT INTO likes (user_id, post_id) VALUES (@user_id, @post_id) ON CONFLICT DO NOTHING",
   unlikePost: "DELETE FROM likes WHERE user_id = @user_id AND post_id = @post_id",
+  repostPost: "INSERT INTO reposts (user_id, post_id) VALUES (@user_id, @post_id) ON CONFLICT DO NOTHING",
+  unrepostPost: "DELETE FROM reposts WHERE user_id = @user_id AND post_id = @post_id",
+  repostCount: "SELECT COUNT(*) AS repost_count FROM reposts WHERE post_id = @post_id",
+  bookmarkPost: "INSERT INTO bookmarks (user_id, post_id) VALUES (@user_id, @post_id) ON CONFLICT DO NOTHING",
+  unbookmarkPost: "DELETE FROM bookmarks WHERE user_id = @user_id AND post_id = @post_id",
   followUser: "INSERT INTO follows (follower_id, followee_id) VALUES (@follower_id, @followee_id) ON CONFLICT DO NOTHING",
   unfollowUser: "DELETE FROM follows WHERE follower_id = @follower_id AND followee_id = @followee_id",
+
+  bookmarks: [
+    `SELECT ${POST_VIEW_COLS}`,
+    "FROM bookmarks b",
+    "JOIN posts p ON p.id = b.post_id",
+    "JOIN users u ON u.id = p.author_id",
+    "WHERE b.user_id = @viewer",
+    "  AND (@cursor_created_at IS NULL OR (b.created_at, b.post_id) < (@cursor_created_at, @cursor_id))",
+    "ORDER BY b.created_at DESC, b.post_id DESC",
+    "LIMIT @limit",
+  ].join("\n"),
+
+  bookmarkCursor: "SELECT created_at FROM bookmarks WHERE user_id = @viewer AND post_id = @post_id",
 
   userById: "SELECT id, username, email, display_name, bio, avatar_url, created_at, updated_at FROM users WHERE id = @id",
   userByUsername: "SELECT id, username, email, display_name, bio, avatar_url, created_at, updated_at FROM users WHERE username = @username",
@@ -331,6 +366,8 @@ export const SQL = {
     "SELECT id, username, email, password_hash, display_name, created_at FROM users WHERE id = @id",
   countLikesOnPost: "SELECT COUNT(*) AS n FROM likes WHERE post_id = @post_id",
   countCommentsOnPost: "SELECT COUNT(*) AS n FROM comments WHERE post_id = @post_id",
+  countRepostsOnPost: "SELECT COUNT(*) AS n FROM reposts WHERE post_id = @post_id",
+  countBookmarksOnPost: "SELECT COUNT(*) AS n FROM bookmarks WHERE post_id = @post_id",
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -361,10 +398,20 @@ export interface PostView {
   body: string;
   created_at: string;
   edited_at: string | null;
+  media_path: string | null;
+  media_mime: string | null;
+  /** Derived site-relative URL when media_path is set (`/api/media/…`). */
+  media_url: string | null;
+  quote_of_post_id: number | null;
+  /** One-level quoted post (quoted_post.quoted_post is always null). */
+  quoted_post: PostView | null;
   author: PublicUser;
   like_count: number;
   comment_count: number;
   liked_by_me: boolean;
+  repost_count: number;
+  reposted_by_me: boolean;
+  bookmarked_by_me: boolean;
 }
 
 export interface CommentView {
@@ -428,32 +475,66 @@ type Viewer = number | null | undefined;
  * better-sqlite3 objects would collapse duplicate names, so these run in raw
  * (array) mode and are mapped by position.
  * Post column order (POST_VIEW_COLS):
- * 0 p.id, 1 p.body, 2 p.created_at, 3 p.edited_at, 4 u.id, 5 u.username, 6 u.display_name,
- * 7 u.bio, 8 u.avatar_url, 9 u.created_at, 10 like_count, 11 comment_count, 12 liked_by_me
+ * 0 id, 1 body, 2 created_at, 3 edited_at, 4 media_path, 5 media_mime, 6 quote_of_post_id,
+ * 7 u.id, 8 username, 9 display_name, 10 bio, 11 avatar_url, 12 u.created_at,
+ * 13 like_count, 14 comment_count, 15 liked_by_me, 16 repost_count, 17 reposted_by_me, 18 bookmarked_by_me
  */
-function postRows(sql: string, params: Record<string, unknown>) {
-  const stmt = getDb().prepare(sql).raw(true);
-  const columns = stmt.columns().map((c, i) => (i === 4 ? "author_id" : i === 9 ? "author_created_at" : c.name));
-  const rows = stmt.all(params) as unknown[][];
-  const posts: PostView[] = rows.map((v) => ({
+function mapPostRow(v: unknown[]): PostView {
+  const media_path = (v[4] as string | null) ?? null;
+  return {
     id: v[0] as number,
     body: v[1] as string,
     created_at: v[2] as string,
     edited_at: (v[3] as string | null) ?? null,
+    media_path,
+    media_mime: (v[5] as string | null) ?? null,
+    media_url: media_path ? mediaUrlForPath(media_path) : null,
+    quote_of_post_id: (v[6] as number | null) ?? null,
+    quoted_post: null,
     author: {
-      id: v[4] as number,
-      username: v[5] as string,
-      display_name: v[6] as string,
-      bio: v[7] as string | null,
-      avatar_url: v[8] as string | null,
-      created_at: v[9] as string,
+      id: v[7] as number,
+      username: v[8] as string,
+      display_name: v[9] as string,
+      bio: v[10] as string | null,
+      avatar_url: v[11] as string | null,
+      created_at: v[12] as string,
     },
-    like_count: v[10] as number,
-    comment_count: v[11] as number,
-    liked_by_me: Boolean(v[12]),
-  }));
+    like_count: v[13] as number,
+    comment_count: v[14] as number,
+    liked_by_me: Boolean(v[15]),
+    repost_count: v[16] as number,
+    reposted_by_me: Boolean(v[17]),
+    bookmarked_by_me: Boolean(v[18]),
+  };
+}
+
+function postRows(sql: string, params: Record<string, unknown>, attachQuotes = true) {
+  const stmt = getDb().prepare(sql).raw(true);
+  const columns = stmt.columns().map((c, i) => (i === 7 ? "author_id" : i === 12 ? "author_created_at" : c.name));
+  const rows = stmt.all(params) as unknown[][];
+  const posts: PostView[] = rows.map(mapPostRow);
+  if (attachQuotes) attachQuotedPosts(posts, (params.viewer as number | null | undefined) ?? null);
   const raw = rows.map((v) => Object.fromEntries(columns.map((c, i) => [c, v[i]])));
   return { posts, raw, columns };
+}
+
+/** Fill quoted_post one level deep (no nested quotes) for a page of posts. */
+function attachQuotedPosts(posts: PostView[], viewerId: Viewer) {
+  const ids = [
+    ...new Set(posts.map((p) => p.quote_of_post_id).filter((id): id is number => id !== null)),
+  ];
+  if (ids.length === 0) return;
+  const byId = new Map<number, PostView>();
+  for (const id of ids) {
+    const { posts: found } = postRows(SQL.postDetail, { post_id: id, viewer: viewerId ?? null }, false);
+    if (found[0]) {
+      // Strip nested quote to keep one level.
+      byId.set(id, { ...found[0], quoted_post: null, quote_of_post_id: found[0].quote_of_post_id });
+    }
+  }
+  for (const p of posts) {
+    if (p.quote_of_post_id !== null) p.quoted_post = byId.get(p.quote_of_post_id) ?? null;
+  }
 }
 
 /* Comment column order: 0 c.id, 1 c.post_id, 2 parent_comment_id, 3 c.body, 4 c.created_at,
@@ -725,15 +806,80 @@ export function postExists(postId: number): boolean {
   return Boolean(getDb().prepare(SQL.postAuthor).get({ post_id: postId }));
 }
 
-export function createPost(authorId: number, body: string): PostView {
+export interface CreatePostInput {
+  body: string;
+  media_path?: string | null;
+  media_mime?: string | null;
+  quote_of_post_id?: number | null;
+}
+
+/** Ensure media_path is owned by this user, exists on disk, and mime matches bytes. */
+function validateOwnedMedia(authorId: number, media_path: string, media_mime: string) {
+  let safe: string;
+  try {
+    safe = assertSafeRelPath(media_path);
+  } catch (err) {
+    if (err instanceof UploadError) throw new DbError("VALIDATION_ERROR", err.message, "media_path");
+    throw err;
+  }
+  const prefix = "posts/" + authorId + "/";
+  if (!safe.startsWith(prefix)) {
+    throw new DbError("VALIDATION_ERROR", "media_path must be an upload owned by you", "media_path");
+  }
+  const allowed = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+  if (!allowed.includes(media_mime)) {
+    throw new DbError("VALIDATION_ERROR", "Invalid media_mime", "media_mime");
+  }
+  const file = readUpload(safe);
+  if (!file) throw new DbError("VALIDATION_ERROR", "Uploaded media file not found", "media_path");
+  if (file.mime !== media_mime) {
+    throw new DbError("VALIDATION_ERROR", "media_mime does not match stored file", "media_mime");
+  }
+  return safe;
+}
+
+export function createPost(authorId: number, body: string, input: Omit<CreatePostInput, "body"> = {}): PostView {
   const text = checkBody(body);
-  const info = mapConstraintErrors(
-    () => getDb().prepare(SQL.insertPost).run({ author_id: authorId, body: text }),
-    "Author not found",
-  );
+  let media_path: string | null = input.media_path ?? null;
+  let media_mime: string | null = input.media_mime ?? null;
+  if (media_path === "") media_path = null;
+  if (media_mime === "") media_mime = null;
+  if ((media_path === null) !== (media_mime === null)) {
+    throw new DbError("VALIDATION_ERROR", "media_path and media_mime must be set together", "media_path");
+  }
+  if (media_path !== null && media_mime !== null) {
+    media_path = validateOwnedMedia(authorId, media_path, media_mime);
+  }
+
+  const quote_of_post_id: number | null = input.quote_of_post_id ?? null;
+  if (quote_of_post_id !== null) {
+    if (!Number.isSafeInteger(quote_of_post_id) || quote_of_post_id < 1) {
+      throw new DbError("VALIDATION_ERROR", "quote_of_post_id must be a positive integer", "quote_of_post_id");
+    }
+    if (!postExists(quote_of_post_id)) throw new DbError("NOT_FOUND", "Quoted post not found");
+  }
+
+  const params = {
+    author_id: authorId,
+    body: text,
+    media_path,
+    media_mime,
+    quote_of_post_id,
+  };
+  const info = mapConstraintErrors(() => getDb().prepare(SQL.insertPost).run(params), "Author not found");
   const postId = Number(info.lastInsertRowid);
   linkHashtagsForPost(postId, text);
   createMentionsFromBody({ actorId: authorId, body: text, postId, commentId: null });
+  if (quote_of_post_id !== null) {
+    const author = getDb().prepare(SQL.postAuthor).get({ post_id: quote_of_post_id }) as { author_id: number };
+    insertNotification({
+      user_id: author.author_id,
+      actor_id: authorId,
+      type: "quote",
+      post_id: postId,
+      comment_id: null,
+    });
+  }
   return getPost(postId, authorId).post!;
 }
 
@@ -792,10 +938,16 @@ export function deletePost(postId: number, requesterId: number): DeletePostResul
   if (!row) return { status: "not_found" };
   if (row.author_id !== requesterId) return { status: "forbidden" };
 
+  const mediaRow = db.prepare("SELECT media_path FROM posts WHERE id = @post_id").get({ post_id: postId }) as
+    | { media_path: string | null }
+    | undefined;
   const likesRemoved = (db.prepare(SQL.countLikesOnPost).get({ post_id: postId }) as { n: number }).n;
   const commentsRemoved = (db.prepare(SQL.countCommentsOnPost).get({ post_id: postId }) as { n: number }).n;
+  const repostsRemoved = (db.prepare(SQL.countRepostsOnPost).get({ post_id: postId }) as { n: number }).n;
+  const bookmarksRemoved = (db.prepare(SQL.countBookmarksOnPost).get({ post_id: postId }) as { n: number }).n;
   const info = db.prepare(SQL.deletePost).run({ post_id: postId, author_id: requesterId });
   if (info.changes !== 1) return { status: "not_found" };
+  tryDeleteUpload(mediaRow?.media_path);
 
   const params = { post_id: postId, author_id: requesterId };
   return {
@@ -812,18 +964,22 @@ export function deletePost(postId: number, requesterId: number): DeletePostResul
         params,
         columns: ["post_id", "author_id", "changes"],
         rows: [{ post_id: postId, author_id: requesterId, changes: info.changes }],
-        note: "Only the author can delete. The DELETE repeats the author_id check.",
+        note: "Only the author can delete. The DELETE repeats the author_id check. Local media file is unlinked after DELETE.",
       },
       {
         label: "ON DELETE CASCADE: rows removed with the post",
         sql:
           "-- Foreign keys (PRAGMA foreign_keys = ON):\n" +
-          "--   likes.post_id    REFERENCES posts(id) ON DELETE CASCADE\n" +
-          "--   comments.post_id REFERENCES posts(id) ON DELETE CASCADE\n\n" +
+          "--   likes.post_id / comments.post_id / reposts.post_id / bookmarks.post_id\n" +
+          "--   REFERENCES posts(id) ON DELETE CASCADE\n\n" +
           "-- Counts taken immediately before DELETE (actual rows SQLite cascades):\n" +
           SQL.countLikesOnPost +
           ";\n" +
           SQL.countCommentsOnPost +
+          ";\n" +
+          SQL.countRepostsOnPost +
+          ";\n" +
+          SQL.countBookmarksOnPost +
           ";",
         params: { post_id: postId },
         columns: ["table", "rows_removed", "removed_by"],
@@ -831,12 +987,18 @@ export function deletePost(postId: number, requesterId: number): DeletePostResul
           { table: "posts", rows_removed: 1, removed_by: "DELETE statement" },
           { table: "likes", rows_removed: likesRemoved, removed_by: "ON DELETE CASCADE" },
           { table: "comments", rows_removed: commentsRemoved, removed_by: "ON DELETE CASCADE" },
+          { table: "reposts", rows_removed: repostsRemoved, removed_by: "ON DELETE CASCADE" },
+          { table: "bookmarks", rows_removed: bookmarksRemoved, removed_by: "ON DELETE CASCADE" },
         ],
         note:
           "likes_removed=" +
           likesRemoved +
           ", comments_removed=" +
           commentsRemoved +
+          ", reposts_removed=" +
+          repostsRemoved +
+          ", bookmarks_removed=" +
+          bookmarksRemoved +
           " (includes threaded replies). Cascades keep the database consistent without extra application DELETEs.",
       },
     ],
@@ -1060,6 +1222,153 @@ export function unlikePost(userId: number, postId: number) {
             : "DELETE removed the likes row. like_count is COUNT(*) after the write.",
       },
     ] satisfies QueryTrace[],
+  };
+}
+
+function repostCount(postId: number) {
+  return (getDb().prepare(SQL.repostCount).get({ post_id: postId }) as { repost_count: number }).repost_count;
+}
+
+export function repostPost(userId: number, postId: number) {
+  if (!postExists(postId)) throw new DbError("NOT_FOUND", "Post not found");
+  const params = { user_id: userId, post_id: postId };
+  const info = mapConstraintErrors(() => getDb().prepare(SQL.repostPost).run(params), "Post not found");
+  if (info.changes === 1) {
+    const author = getDb().prepare(SQL.postAuthor).get({ post_id: postId }) as { author_id: number };
+    insertNotification({
+      user_id: author.author_id,
+      actor_id: userId,
+      type: "repost",
+      post_id: postId,
+      comment_id: null,
+    });
+  }
+  const repost_count = repostCount(postId);
+  return {
+    post_id: postId,
+    reposted_by_me: true,
+    repost_count,
+    trace: [
+      {
+        label: "Repost #" + postId,
+        sql: SQL.repostPost,
+        params,
+        columns: ["user_id", "post_id", "changes", "repost_count"],
+        rows: [{ user_id: userId, post_id: postId, changes: info.changes, repost_count }],
+        note:
+          info.changes === 0
+            ? "ON CONFLICT DO NOTHING: already reposted (idempotent)."
+            : "INSERT added one reposts row + a repost notification for the post author (when actor ≠ author).",
+      },
+    ] satisfies QueryTrace[],
+  };
+}
+
+export function unrepostPost(userId: number, postId: number) {
+  if (!postExists(postId)) throw new DbError("NOT_FOUND", "Post not found");
+  const params = { user_id: userId, post_id: postId };
+  const info = mapConstraintErrors(() => getDb().prepare(SQL.unrepostPost).run(params), "Post not found");
+  const repost_count = repostCount(postId);
+  return {
+    post_id: postId,
+    reposted_by_me: false,
+    repost_count,
+    trace: [
+      {
+        label: "Undo repost #" + postId,
+        sql: SQL.unrepostPost,
+        params,
+        columns: ["user_id", "post_id", "changes", "repost_count"],
+        rows: [{ user_id: userId, post_id: postId, changes: info.changes, repost_count }],
+        note:
+          info.changes === 0
+            ? "No matching reposts row (idempotent unrepost)."
+            : "DELETE removed the reposts row. repost_count is COUNT(*) after the write.",
+      },
+    ] satisfies QueryTrace[],
+  };
+}
+
+export function bookmarkPost(userId: number, postId: number) {
+  if (!postExists(postId)) throw new DbError("NOT_FOUND", "Post not found");
+  const params = { user_id: userId, post_id: postId };
+  const info = mapConstraintErrors(() => getDb().prepare(SQL.bookmarkPost).run(params), "Post not found");
+  return {
+    post_id: postId,
+    bookmarked_by_me: true,
+    trace: [
+      {
+        label: "Bookmark post #" + postId,
+        sql: SQL.bookmarkPost,
+        params,
+        columns: ["user_id", "post_id", "changes"],
+        rows: [{ user_id: userId, post_id: postId, changes: info.changes }],
+        note:
+          info.changes === 0
+            ? "ON CONFLICT DO NOTHING: already bookmarked (idempotent). Bookmarks are private — no notification."
+            : "INSERT added one bookmarks row. Saved posts are private to the viewer.",
+      },
+    ] satisfies QueryTrace[],
+  };
+}
+
+export function unbookmarkPost(userId: number, postId: number) {
+  if (!postExists(postId)) throw new DbError("NOT_FOUND", "Post not found");
+  const params = { user_id: userId, post_id: postId };
+  const info = mapConstraintErrors(() => getDb().prepare(SQL.unbookmarkPost).run(params), "Post not found");
+  return {
+    post_id: postId,
+    bookmarked_by_me: false,
+    trace: [
+      {
+        label: "Remove bookmark #" + postId,
+        sql: SQL.unbookmarkPost,
+        params,
+        columns: ["user_id", "post_id", "changes"],
+        rows: [{ user_id: userId, post_id: postId, changes: info.changes }],
+        note:
+          info.changes === 0
+            ? "No matching bookmarks row (idempotent unbookmark)."
+            : "DELETE removed the bookmarks row.",
+      },
+    ] satisfies QueryTrace[],
+  };
+}
+
+/** Viewer's saved posts, newest bookmark first (keyset on bookmark created_at + post_id). */
+export function getBookmarks(
+  viewerId: number,
+  opts: { limit?: number; cursor?: FeedCursor | null } = {},
+): { posts: PostView[]; next_cursor: string | null; trace: QueryTrace } {
+  const limit = clampLimit(opts.limit);
+  const params = {
+    viewer: viewerId,
+    limit: limit + 1,
+    cursor_created_at: opts.cursor?.created_at ?? null,
+    cursor_id: opts.cursor?.id ?? null,
+  };
+  const { posts, raw, columns } = postRows(SQL.bookmarks, params);
+  const hasMore = posts.length > limit;
+  const page = posts.slice(0, limit);
+  let next_cursor: string | null = null;
+  if (hasMore && page.length > 0) {
+    const last = page[page.length - 1]!;
+    const row = getDb().prepare(SQL.bookmarkCursor).get({ viewer: viewerId, post_id: last.id }) as
+      | { created_at: string }
+      | undefined;
+    if (row) next_cursor = encodeFeedCursor({ created_at: row.created_at, id: last.id });
+  }
+  return {
+    posts: page,
+    next_cursor,
+    trace: {
+      label: "Bookmarks",
+      sql: SQL.bookmarks,
+      params,
+      columns,
+      rows: raw.slice(0, limit),
+      note: "Private saved posts for @viewer. Keyset on bookmarks.(created_at, post_id).",
+    },
   };
 }
 
@@ -1545,8 +1854,8 @@ export function createUser(input: {
 
 /**
  * Update profile fields for the authenticated user (self only).
- * avatar_url may be a http(s) URL, a site-relative path, or null/empty to clear.
- * Binary image upload storage is deferred to the media PR.
+ * avatar_url may be a http(s) URL, a site-relative path (incl. /api/media/…),
+ * or null/empty to clear. Binary files are stored via POST /api/uploads.
  */
 export function updateProfile(
   userId: number,

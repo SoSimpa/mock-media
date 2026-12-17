@@ -10,6 +10,7 @@ import {
   verifyJwt,
 } from "@/lib/auth";
 import { getUserById, DbError, type PublicUser, type QueryTrace } from "@/lib/db";
+import { UploadError } from "@/lib/uploads";
 
 
 export type ErrorCode =
@@ -50,6 +51,7 @@ export const sessionExpired = () =>
 export function handleError(err: unknown): NextResponse {
   if (err instanceof DbError) return apiError(err.code, err.message, err.field);
   if (err instanceof BadRequest) return apiError("VALIDATION_ERROR", err.message, err.field);
+  if (err instanceof UploadError) return apiError("VALIDATION_ERROR", err.message, err.field);
   console.error("[api]", err);
   return apiError("INTERNAL", "Internal server error");
 }

@@ -87,7 +87,7 @@ npm run db:seed    # re-apply seed.sql (keeps schema; runs pending migrations fi
 
 Keyset paging convention for feeds and later list endpoints: order by `(created_at DESC, id DESC)`, page with `(created_at, id) < (?, ?)`.
 
-Local image uploads (later features) store relative paths under `uploads/` in `posts.media_path`.
+Local image uploads store relative paths under `uploads/` (`posts.media_path` / avatar URLs via `/api/media/…`). Files are gitignored; type/size validated on write; served only through `GET /api/media/…`.
 
 ---
 
@@ -113,7 +113,7 @@ Open the **Under the Hood** panel on auth and feed screens:
 3. **Feed / profile** — SQL text and bound parameters that produced the view (`?trace=1` on APIs).
 4. **Debug users table** — with `DEBUG_ENDPOINTS=1` under `next dev`, inspect hashes/emails (demo only; gated off in production builds).
 
-Schema highlights for Milestone 2 (APIs/UI land in follow-up PRs): notifications, FTS5 search over users/posts/hashtags, `edited_at`, media paths, quotes/reposts/bookmarks, DMs, blocks/mutes/reports, hashtags/mentions.
+Schema highlights for Milestone 2: notifications, FTS5 search, `edited_at`, local media uploads, quotes/reposts/bookmarks, DMs, blocks/mutes/reports, hashtags/mentions (DMs/moderation APIs land in a later PR).
 
 ---
 

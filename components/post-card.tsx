@@ -1,8 +1,9 @@
 'use client'
 
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import { Heart, MessageCircle, Pencil, Trash2 } from 'lucide-react'
+import { Bookmark, Heart, MessageCircle, Pencil, Quote, Repeat2, Trash2 } from 'lucide-react'
 import { Avatar, timeAgo } from './ui'
 import { RichText } from './rich-text'
 import { useApp } from './providers'
@@ -10,22 +11,61 @@ import { ConfirmDialog } from './confirm-dialog'
 import { getApi } from '@/lib/ui-api'
 import type { PostView } from '@/lib/ui-types'
 
+function PostMedia({ url, mime }: { url: string; mime: string | null }) {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- local /api/media URLs; user uploads
+    <img
+      src={url}
+      alt=""
+      data-testid="post-media"
+      data-mime={mime ?? undefined}
+      className="mt-2 max-h-80 w-full rounded-xl border border-slate-200 object-cover"
+    />
+  )
+}
+
+function QuotedBlock({ post }: { post: PostView }) {
+  return (
+    <Link
+      href={'/post/' + post.id}
+      data-testid="quoted-post"
+      className="mt-2 block rounded-xl border border-slate-200 bg-slate-50/80 p-3 hover:bg-slate-50"
+    >
+      <div className="flex flex-wrap items-baseline gap-x-1.5 text-xs text-slate-600">
+        <span className="font-semibold text-slate-800">{post.author.display_name}</span>
+        <span>@{post.author.username}</span>
+      </div>
+      <p className="mt-1 line-clamp-4 whitespace-pre-wrap break-words text-sm text-slate-800">
+        <RichText text={post.body} />
+      </p>
+      {post.media_url && <PostMedia url={post.media_url} mime={post.media_mime} />}
+    </Link>
+  )
+}
+
 export function PostCard({
   post,
   onChange,
   onDeleted,
   linkToDetail = true,
+  onQuote,
 }: {
   post: PostView
   onChange?: (p: PostView) => void
   /** Called after the post was deleted on the server, so the page can update its list. */
   onDeleted?: (postId: number) => void
   linkToDetail?: boolean
+  /** Opens compose-as-quote when provided (e.g. feed). */
+  onQuote?: (p: PostView) => void
 }) {
   const { user, setActionTraces, setHoodOpen } = useApp()
+  const router = useRouter()
   const [busy, setBusy] = useState(false)
   const [liked, setLiked] = useState(post.liked_by_me)
   const [count, setCount] = useState(post.like_count)
+  const [reposted, setReposted] = useState(post.reposted_by_me)
+  const [repostCount, setRepostCount] = useState(post.repost_count)
+  const [bookmarked, setBookmarked] = useState(post.bookmarked_by_me)
   const [current, setCurrent] = useState(post)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -54,6 +94,53 @@ export function PostCard({
     } catch {
       setLiked(!next)
       setCount((c) => c + (next ? -1 : 1))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function toggleRepost() {
+    if (!user || busy) return
+    setBusy(true)
+    const next = !reposted
+    setReposted(next)
+    setRepostCount((c) => c + (next ? 1 : -1))
+    try {
+      const result = await getApi().setRepost(current.id, next)
+      setReposted(result.reposted_by_me)
+      setRepostCount(result.repost_count)
+      setActionTraces(result.trace)
+      setHoodOpen(true)
+      const updated = {
+        ...current,
+        reposted_by_me: result.reposted_by_me,
+        repost_count: result.repost_count,
+      }
+      setCurrent(updated)
+      onChange?.(updated)
+    } catch {
+      setReposted(!next)
+      setRepostCount((c) => c + (next ? -1 : 1))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function toggleBookmark() {
+    if (!user || busy) return
+    setBusy(true)
+    const next = !bookmarked
+    setBookmarked(next)
+    try {
+      const result = await getApi().setBookmark(current.id, next)
+      setBookmarked(result.bookmarked_by_me)
+      setActionTraces(result.trace)
+      setHoodOpen(true)
+      const updated = { ...current, bookmarked_by_me: result.bookmarked_by_me }
+      setCurrent(updated)
+      onChange?.(updated)
+    } catch {
+      setBookmarked(!next)
     } finally {
       setBusy(false)
     }
@@ -193,7 +280,9 @@ export function PostCard({
               <RichText text={current.body} />
             </p>
           )}
-          <div className="mt-3 flex items-center gap-5 text-sm text-slate-500">
+          {!editing && current.media_url && <PostMedia url={current.media_url} mime={current.media_mime} />}
+          {!editing && current.quoted_post && <QuotedBlock post={current.quoted_post} />}
+          <div className="mt-3 flex flex-wrap items-center gap-4 text-sm text-slate-500">
             <Link href={'/post/' + current.id} className="flex items-center gap-1.5 hover:text-sky-600" aria-label={current.comment_count + ' comments'}>
               <MessageCircle size={17} /> {current.comment_count}
             </Link>
@@ -207,6 +296,48 @@ export function PostCard({
               className={'flex items-center gap-1.5 transition disabled:cursor-not-allowed ' + (liked ? 'text-rose-600' : 'hover:text-rose-600')}
             >
               <Heart size={17} className={liked ? 'fill-rose-600' : ''} /> {count}
+            </button>
+            <button
+              type="button"
+              data-testid="repost-button"
+              onClick={toggleRepost}
+              disabled={!user}
+              aria-pressed={reposted}
+              title={user ? (reposted ? 'Undo repost' : 'Repost') : 'Log in to repost'}
+              className={
+                'flex items-center gap-1.5 transition disabled:cursor-not-allowed ' +
+                (reposted ? 'text-emerald-700' : 'hover:text-emerald-700')
+              }
+            >
+              <Repeat2 size={17} /> {repostCount}
+            </button>
+            {user && (
+              <button
+                type="button"
+                data-testid="quote-button"
+                onClick={() => {
+                  if (onQuote) onQuote(current)
+                  else router.push('/compose?quote=' + current.id)
+                }}
+                title="Quote post"
+                className="flex items-center gap-1.5 hover:text-sky-700"
+              >
+                <Quote size={16} />
+              </button>
+            )}
+            <button
+              type="button"
+              data-testid="bookmark-button"
+              onClick={toggleBookmark}
+              disabled={!user}
+              aria-pressed={bookmarked}
+              title={user ? (bookmarked ? 'Remove bookmark' : 'Bookmark') : 'Log in to bookmark'}
+              className={
+                'flex items-center gap-1.5 transition disabled:cursor-not-allowed ' +
+                (bookmarked ? 'text-amber-600' : 'hover:text-amber-600')
+              }
+            >
+              <Bookmark size={17} className={bookmarked ? 'fill-amber-600' : ''} />
             </button>
             <span className="ml-auto font-mono text-[11px] text-slate-400">posts.id={current.id}</span>
           </div>

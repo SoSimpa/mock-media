@@ -295,9 +295,103 @@ export const api = {
     return { data: r.comments ?? [], trace: normalizeTrace(r.trace) }
   },
 
-  async createPost(body: string): Promise<PostView> {
-    const r = await request<{ post: PostView }>('/posts', { method: 'POST', body: JSON.stringify({ body }) })
+  async createPost(
+    body: string,
+    opts: { media_path?: string | null; media_mime?: string | null; quote_of_post_id?: number | null } = {},
+  ): Promise<PostView> {
+    const r = await request<{ post: PostView }>('/posts', {
+      method: 'POST',
+      body: JSON.stringify({
+        body,
+        media_path: opts.media_path ?? null,
+        media_mime: opts.media_mime ?? null,
+        quote_of_post_id: opts.quote_of_post_id ?? null,
+      }),
+    })
     return r.post
+  },
+
+  async uploadImage(file: File, purpose: 'post' | 'avatar' = 'post'): Promise<{
+    media_path: string
+    media_mime: string
+    url: string
+    bytes: number
+    trace: QueryTrace[]
+  }> {
+    const form = new FormData()
+    form.append('file', file)
+    form.append('purpose', purpose)
+    let res: Response
+    try {
+      res = await fetch('/api/uploads', { method: 'POST', body: form, credentials: 'same-origin', cache: 'no-store' })
+    } catch {
+      throw new ApiError('Network error talking to the API.', 0)
+    }
+    const text = await res.text()
+    let body: unknown = null
+    try {
+      body = text ? JSON.parse(text) : null
+    } catch {
+      body = null
+    }
+    if (!res.ok) {
+      const err = (body as { error?: { message?: string; code?: string } } | null)?.error
+      throw new ApiError(err?.message ?? 'Upload failed (' + res.status + ').', res.status, err?.code)
+    }
+    const r = body as {
+      media_path: string
+      media_mime: string
+      url: string
+      bytes: number
+      trace?: unknown
+    }
+    return {
+      media_path: r.media_path,
+      media_mime: r.media_mime,
+      url: r.url,
+      bytes: r.bytes,
+      trace: normalizeTrace(r.trace),
+    }
+  },
+
+  async getBookmarks(opts: { limit?: number; cursor?: string | null } = {}): Promise<
+    Traced<PostView[]> & { next_cursor: string | null }
+  > {
+    const params = new URLSearchParams()
+    params.set('limit', String(opts.limit ?? 20))
+    params.set('trace', '1')
+    if (opts.cursor) params.set('cursor', opts.cursor)
+    const r = await request<{ posts: PostView[]; next_cursor: string | null; trace?: unknown }>(
+      '/bookmarks?' + params.toString(),
+    )
+    return { data: r.posts ?? [], next_cursor: r.next_cursor ?? null, trace: normalizeTrace(r.trace) }
+  },
+
+  async setRepost(postId: number, reposted: boolean) {
+    const r = await request<{
+      post_id: number
+      reposted_by_me: boolean
+      repost_count: number
+      trace?: unknown
+    }>('/posts/' + postId + '/repost', { method: reposted ? 'PUT' : 'DELETE' })
+    return {
+      post_id: r.post_id,
+      reposted_by_me: r.reposted_by_me,
+      repost_count: r.repost_count,
+      trace: normalizeTrace(r.trace),
+    }
+  },
+
+  async setBookmark(postId: number, bookmarked: boolean) {
+    const r = await request<{ post_id: number; bookmarked_by_me: boolean; trace?: unknown }>(
+      '/posts/' + postId + '/bookmark',
+      { method: bookmarked ? 'PUT' : 'DELETE' },
+    )
+    return {
+      post_id: r.post_id,
+      bookmarked_by_me: r.bookmarked_by_me,
+      trace: normalizeTrace(r.trace),
+    }
   },
 
   /** PATCH /api/posts/:id (author only). Sets edited_at. */
