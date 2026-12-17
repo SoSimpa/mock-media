@@ -54,13 +54,13 @@ function QuotedBlock({ post }: { post: PostView }) {
     <Link
       href={'/post/' + post.id}
       data-testid="quoted-post"
-      className="mt-2 block rounded-xl border border-slate-200 bg-slate-50/80 p-3 hover:bg-slate-50"
+      className="mt-2 block rounded-xl border border-slate-200 bg-slate-50/80 p-3 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/80 dark:hover:bg-slate-800"
     >
-      <div className="flex flex-wrap items-baseline gap-x-1.5 text-xs text-slate-600">
-        <span className="font-semibold text-slate-800">{post.author.display_name}</span>
+      <div className="flex flex-wrap items-baseline gap-x-1.5 text-xs text-slate-600 dark:text-slate-300">
+        <span className="font-semibold text-slate-800 dark:text-slate-100">{post.author.display_name}</span>
         <span>@{post.author.username}</span>
       </div>
-      <p className="mt-1 line-clamp-4 whitespace-pre-wrap break-words text-sm text-slate-800">
+      <p className="mt-1 line-clamp-4 whitespace-pre-wrap break-words text-sm text-slate-800 dark:text-slate-100">
         <RichText text={post.body} />
       </p>
       <PostAttachments post={post} />
@@ -78,16 +78,16 @@ function RankWhy({ post }: { post: PostView }) {
         type="button"
         data-testid="rank-why-toggle"
         onClick={() => setOpen((v) => !v)}
-        className="text-xs font-medium text-[#18453B] hover:underline"
+        className="text-xs font-medium text-[#18453B] hover:underline dark:text-emerald-400"
       >
         {open ? 'Hide ranking breakdown' : 'Why am I seeing this?'}
       </button>
       {open && (
         <div
           data-testid="rank-why-panel"
-          className="mt-1.5 rounded-xl border border-slate-200 bg-slate-50/90 px-3 py-2 text-xs leading-5 text-slate-700"
+          className="mt-1.5 rounded-xl border border-slate-200 bg-slate-50/90 px-3 py-2 text-xs leading-5 text-slate-700 dark:border-slate-700 dark:bg-slate-800/90 dark:text-slate-200"
         >
-          <div className="font-semibold text-slate-900">Score {why.score.toFixed(2)}</div>
+          <div className="font-semibold text-slate-900 dark:text-slate-50">Score {why.score.toFixed(2)}</div>
           <ul className="mt-1 list-disc space-y-0.5 pl-4">
             {why.reasons.map((r) => (
               <li key={r}>{r}</li>
@@ -294,7 +294,7 @@ export function PostCard({
     : 'mt-1 whitespace-pre-wrap break-words text-[17px] leading-7'
 
   return (
-    <article data-testid="post-card" data-post-id={current.id} className="relative rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:shadow-md">
+    <article data-testid="post-card" data-post-id={current.id} className="relative rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-sm transition hover:shadow-md dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
       <ViewTracker postId={current.id} surface={surface} />
       <div className="flex gap-3">
         <Link href={'/profile/' + current.author.username}>

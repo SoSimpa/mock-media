@@ -127,7 +127,7 @@ export default function FeedPage() {
         <div
           role="tablist"
           aria-label="Feed tabs"
-          className="flex gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm"
+          className="flex gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm dark:border-slate-700 dark:bg-slate-900"
           data-testid="feed-tabs"
         >
           <button
@@ -164,10 +164,10 @@ export default function FeedPage() {
           <Composer onPosted={() => bumpData()} />
         ) : (
           authReady && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-sm shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-sm shadow-sm dark:border-slate-700 dark:bg-slate-900">
               <span>You are browsing as a guest.</span>
               <span className="flex gap-2">
-                <Link href="/login" className="rounded-full border border-slate-200 px-3 py-1.5 font-medium hover:bg-slate-50">
+                <Link href="/login" className="rounded-full border border-slate-200 px-3 py-1.5 font-medium hover:bg-slate-50 dark:border-slate-600 dark:hover:bg-slate-800">
                   Log in
                 </Link>
                 <Link href="/signup" className="rounded-full bg-[#18453B] px-3 py-1.5 font-medium text-white">
@@ -215,7 +215,7 @@ export default function FeedPage() {
                 data-testid="feed-load-more"
                 onClick={() => void loadMore()}
                 disabled={loadingMore}
-                className="mx-auto block rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                className="mx-auto block rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
               >
                 Load more
               </button>
@@ -225,7 +225,7 @@ export default function FeedPage() {
       </div>
 
       <aside className="space-y-4">
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900">
           <h2 className="text-sm font-semibold">Trending hashtags</h2>
           <ul className="mt-3 space-y-2" data-testid="trending-hashtags">
             {trending.length === 0 ? (
@@ -242,7 +242,7 @@ export default function FeedPage() {
             )}
           </ul>
         </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900">
           <h2 className="text-sm font-semibold">Who to follow</h2>
           <ul className="mt-3 space-y-3">
             {people.slice(0, 6).map((u) => (
@@ -276,8 +276,8 @@ export default function FeedPage() {
             ))}
           </ul>
         </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 text-xs leading-5 text-slate-600 shadow-sm">
-          <div className="mb-1 text-sm font-semibold text-slate-900">How this feed is built</div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 text-xs leading-5 text-slate-600 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+          <div className="mb-1 text-sm font-semibold text-slate-900 dark:text-slate-50">How this feed is built</div>
           Following joins <code>follows</code> (chrono keyset). For you scores posts from{' '}
           <code>post_stats_lifetime</code> + <code>user_interest</code>, freezes a ranked snapshot, then pages by
           position. Open <b>Under the Hood</b> for ranking SQL and “Why am I seeing this?” on each card.
