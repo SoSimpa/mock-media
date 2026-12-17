@@ -1,3 +1,5 @@
+-- DEPRECATED as the primary build path: prefer dbt/models (npm run warehouse:build).
+-- Kept as the readable star-schema contract / legacy Node builder reference.
 -- Star schema for Mock Media analytics warehouse (DuckDB).
 -- Surrogate keys: *_sk INTEGER. Natural keys retained for reconciliation to SQLite.
 

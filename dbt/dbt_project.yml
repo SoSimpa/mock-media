@@ -1,0 +1,32 @@
+name: mock_media
+version: 1.0.0
+config-version: 2
+profile: mock_media
+
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+snapshot-paths: ["snapshots"]
+
+clean-targets:
+  - target
+  - dbt_packages
+  - logs
+
+models:
+  mock_media:
+    +materialized: view
+    staging:
+      +schema: staging
+      +materialized: view
+    marts:
+      dims:
+        +materialized: table
+      facts:
+        +materialized: table
+
+vars:
+  view_surfaces: ["feed", "profile", "post"]
+  engagement_types: ["like", "comment", "repost", "follow", "bookmark"]

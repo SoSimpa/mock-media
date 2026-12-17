@@ -52,7 +52,12 @@ Out of scope this milestone: hosting, leaving SQLite, realtime push.
 ### Milestone 2.5 — post view analytics (local data pipeline)
 Append-only `view_events` (IntersectionObserver ingest, idempotent `event_id`), incremental `etl:views` watermark → `post_stats_daily` / `post_stats_lifetime`, author analytics UI + public `view_count`, DQ + synthetic seed, `/learn` lesson on raw vs rollups. No SSE/websockets; keep SQLite.
 
-**Warehouse export:** `npm run warehouse:build` → DuckDB/Parquet star schema (`dim_*` / `fact_*`) under gitignored `warehouse/out/`; see `docs/warehouse.md`.
+**Warehouse export:** `npm run warehouse:build` → **dbt-duckdb** star schema (`dim_*` / `fact_*`) + Parquet under gitignored `warehouse/out/`; see `docs/warehouse.md` and `docs/pipeline.md`. Python ports of `etl:views` / `dq:views` / `etl:interest` live in `pipeline/` (TS kept as `*:ts` for parity).
+
+**Pipeline stack (post-M2.5, stacked PRs — do not merge without Anton):**
+- **PR A** — Python package + dbt-duckdb + Parquet + parity tests + docs (this work)
+- **PR B** — Dagster orchestration (assets, schedule, UI)
+- **PR C** — docker-compose + CI gates
 
 **Engagement insights:** `/insights` DAU/WAU/MAU, retention, funnels (stacked PR).
 

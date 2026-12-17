@@ -1,0 +1,51 @@
+version: 2
+
+models:
+  - name: dim_user
+    description: User dimension (surrogate = natural user_id for local demo).
+    columns:
+      - name: user_sk
+        tests: [unique, not_null]
+      - name: user_id
+        tests: [unique, not_null]
+      - name: username
+        tests: [not_null]
+
+  - name: dim_post
+    description: Post dimension.
+    columns:
+      - name: post_sk
+        tests: [unique, not_null]
+      - name: post_id
+        tests: [unique, not_null]
+      - name: author_user_sk
+        tests:
+          - not_null
+          - relationships:
+              to: ref('dim_user')
+              field: user_sk
+
+  - name: dim_date
+    description: Calendar spine covering OLTP activity range.
+    columns:
+      - name: date_sk
+        tests: [unique, not_null]
+      - name: date_id
+        tests: [unique, not_null]
+      - name: day_of_week
+        tests:
+          - accepted_values:
+              values: [1, 2, 3, 4, 5, 6, 7]
+              quote: false
+
+  - name: dim_surface
+    description: View surface codes.
+    columns:
+      - name: surface_sk
+        tests: [unique, not_null]
+      - name: surface_code
+        tests:
+          - unique
+          - not_null
+          - accepted_values:
+              values: ["feed", "profile", "post"]

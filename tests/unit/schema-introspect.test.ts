@@ -62,10 +62,11 @@ describe('schema introspect', () => {
       'cascades',
       'view-analytics',
       'oltp-olap-star',
+      'python-dbt-pipeline',
       'ranked-feed',
       'secure-reset',
     ])
-    expect(LESSONS).toHaveLength(9)
+    expect(LESSONS).toHaveLength(10)
     expect(getLesson('hashing')?.tryIt[0]?.href).toBe('/signup')
     expect(getLesson('ranked-feed')?.tables).toContain('user_interest')
     expect(getLesson('secure-reset')?.tables).toContain('password_reset_tokens')

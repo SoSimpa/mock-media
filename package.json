@@ -15,12 +15,19 @@
     "test:e2e": "playwright test",
     "db:reset": "tsx scripts/db-reset.ts",
     "db:seed": "tsx scripts/db-seed.ts",
-    "etl:views": "tsx scripts/etl-views.ts",
-    "dq:views": "tsx scripts/dq-views.ts",
+    "etl:views": "bash scripts/run-python.sh mm-etl-views",
+    "etl:views:ts": "tsx scripts/etl-views.ts",
+    "dq:views": "bash scripts/run-python.sh mm-dq-views",
+    "dq:views:ts": "tsx scripts/dq-views.ts",
     "seed:views": "tsx scripts/seed-view-events.ts",
-    "warehouse:build": "tsx scripts/warehouse-build.ts",
+    "warehouse:build": "bash scripts/run-python.sh mm-warehouse",
+    "warehouse:build:ts": "tsx scripts/warehouse-build.ts",
     "seed:engagement": "tsx scripts/seed-engagement-activity.ts",
-    "etl:interest": "tsx scripts/etl-interest.ts"
+    "etl:interest": "bash scripts/run-python.sh mm-etl-interest",
+    "etl:interest:ts": "tsx scripts/etl-interest.ts",
+    "pipeline:test": "bash -lc 'cd pipeline && uv run pytest'",
+    "pipeline:lint": "bash -lc 'cd pipeline && uv run ruff check src tests'",
+    "dbt:build": "bash scripts/run-python.sh mm-warehouse"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

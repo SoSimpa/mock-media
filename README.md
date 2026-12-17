@@ -2,7 +2,7 @@
 
 Educational mock social app. The point is to make data engineering visible: password hashing (bcrypt), relational SQLite schemas (joins, foreign keys), JWT payloads, and raw SQL — not to hide them behind an ORM.
 
-**Stack:** Next.js (App Router, TypeScript) · SQLite via `better-sqlite3` (raw SQL) · `bcryptjs` · JWT (`jose`) in an httpOnly cookie · Vitest + Playwright.
+**Stack:** Next.js (App Router, TypeScript) · SQLite via `better-sqlite3` (raw SQL) · Python ETL + **dbt-duckdb** warehouse · `bcryptjs` · JWT (`jose`) in an httpOnly cookie · Vitest + Playwright + pytest/ruff.
 
 Repo: https://github.com/SoSimpa/mock-media
 
@@ -15,6 +15,12 @@ Repo: https://github.com/SoSimpa/mock-media
   ```bash
   nvm install
   nvm use
+  ```
+
+- **Python ≥ 3.11** and [uv](https://docs.astral.sh/uv/) (recommended) for `pipeline/` ETL + dbt. After `npm ci`:
+
+  ```bash
+  cd pipeline && uv sync --extra dev
   ```
 
 - **Native build tools** for `better-sqlite3` (it compiles a native addon on `npm ci` / `npm install`):
@@ -84,15 +90,18 @@ SQLite file: `data/app.db` (override with `DATABASE_PATH`). `lib/db.ts` enables 
 npm run db:reset   # delete DB + apply schema + seed
 npm run db:seed    # re-apply seed.sql (keeps schema; runs pending migrations first)
 npm run seed:views -- --count=10000   # synthetic view_events (optional)
-npm run etl:views                     # incremental view rollups
+npm run etl:views                     # Python incremental view rollups
 npm run etl:views -- --rebuild        # full recompute
-npm run dq:views                      # data-quality checks (fail loudly)
-npm run warehouse:build               # SQLite → DuckDB + Parquet star schema
-npm run warehouse:build -- --full-rebuild
-npm run etl:interest                  # rebuild user_interest + engagement counters
+npm run dq:views                      # Python DQ checks (fail loudly)
+npm run warehouse:build               # incremental dbt-duckdb → DuckDB + Parquet
+npm run warehouse:build -- --partition-date=YYYY-MM-DD  # rebuild one day
+npm run warehouse:build -- --full-rebuild               # only path with dbt --full-refresh
+npm run etl:interest                  # Python user_interest + engagement counters
+npm run pipeline:test                 # pytest (incl. TS↔Python parity)
+npm run pipeline:lint                 # ruff
 ```
 
-Warehouse outputs under `warehouse/out/` and `warehouse/*.duckdb` are **gitignored**. See `docs/warehouse.md`.
+Warehouse outputs under `warehouse/out/` and `warehouse/*.duckdb` are **gitignored**. See `docs/warehouse.md` and `docs/pipeline.md`. Legacy TypeScript ETL/warehouse scripts remain as `*:ts` npm scripts for parity only (deprecated for day-to-day use).
 
 Keyset paging: Following uses `(created_at DESC, id DESC)`. **For You** uses a ranked snapshot cursor (`r|snapshot|position`). Hashtag pages live at `/tags/[tag]`. Scoring details: `docs/scoring.md`.
 
@@ -109,6 +118,9 @@ npm run lint
 npm run build
 npx tsc --noEmit
 npm test                 # Vitest unit/API
+npm run pipeline:lint    # ruff
+npm run pipeline:test    # pytest (+ TS parity)
+# After seed + etl:views: npm run warehouse:build  # dbt build + Parquet
 npx playwright install chromium   # once per machine
 npm run test:e2e         # Playwright against next start
 ```
@@ -150,5 +162,7 @@ Schema highlights for Milestone 2: notifications, FTS5 search, `edited_at`, loca
 | `db/INTEGRITY_CHECKS.md` | SQLite constraint checklist |
 | `db/schema.sql` | Full current schema |
 | `db/migrations/` | Upgrade scripts from older schemas |
+| `docs/pipeline.md` | Python ETL + dbt warehouse (PR A) |
+| `docs/warehouse.md` | Star schema / Parquet / lineage |
 
 License: [MIT](./LICENSE).

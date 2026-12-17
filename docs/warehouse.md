@@ -1,11 +1,16 @@
 # Analytics warehouse (star schema)
 
-Mock Media keeps **OLTP** in SQLite (`data/app.db`) for the live app, and exports an **OLAP** star schema for teaching analytics queries.
+Mock Media keeps **OLTP** in SQLite (`data/app.db`) for the live app, and builds an **OLAP** star schema with **dbt-duckdb** for teaching analytics queries.
 
 ```bash
-npm run warehouse:build                 # incremental (watermark)
-npm run warehouse:build -- --full-rebuild
+npm run warehouse:build                              # incremental dbt build + Parquet
+npm run warehouse:build -- --partition-date=2026-12-01  # rebuild one day (delete+insert)
+npm run warehouse:build -- --full-rebuild            # only path that passes dbt --full-refresh
 ```
+
+**Preferred path (PR A):** Python `mm-warehouse` → `dbt build` (staging → dims → facts) → Parquet under `warehouse/out/`.
+
+**Deprecated:** the Node DuckDB builder (`lib/warehouse/build.ts`, `npm run warehouse:build:ts`) remains for comparison/parity but is no longer the documented default. Prefer dbt models under `dbt/`.
 
 **Outputs (gitignored — never commit):**
 
@@ -13,9 +18,10 @@ npm run warehouse:build -- --full-rebuild
 |---|---|
 | `warehouse/mock_media.duckdb` | DuckDB database with dims + facts |
 | `warehouse/out/*.parquet` | One Parquet file per table |
-| `warehouse/_meta.json` | Row counts, watermark, reconciliation |
+| `warehouse/_meta.json` | Row counts, reconciliation |
 
-Readable SQL models: `warehouse/models/00_schema.sql`.
+Readable contract (legacy Node schema): `warehouse/models/00_schema.sql`.  
+dbt models: `dbt/models/` (staging + marts). Lineage: [`docs/img/dbt-lineage.png`](img/dbt-lineage.png).
 
 ## ER (star)
 
@@ -76,24 +82,19 @@ erDiagram
 
 ## Design notes
 
-- **Surrogate keys** (`*_sk`) are stable integers for joins; natural keys (`user_id`, `event_id`, `source_pk`) enable SQLite reconciliation and idempotent loads.
-- **Watermark** on `view_events.ingested_at` + `event_id` for incremental `fact_post_views`. Dims and engagement use upsert-by-natural-key (small local tables).
-- **Idempotent re-runs:** same SQLite snapshot → same fact counts (`ON CONFLICT DO NOTHING` / upsert).
-- **Reconciliation:** build prints duck vs SQLite counts for users, posts, view_events; exits non-zero on drift.
+- **Surrogate keys** (`*_sk`) join facts to dims; natural keys (`user_id`, `event_id`, `source_pk`) reconcile to SQLite.
+- **Incremental** `fact_post_views` / `fact_engagement` use DuckDB-compatible `delete+insert` on natural keys (`event_id` / `source_table+source_pk`). Optional `partition_date` (YYYY-MM-DD) rebuilds only that day; otherwise a watermark on `ingested_at` / `created_at` applies. **`--full-refresh` only** via `mm-warehouse --full-rebuild` (or an explicit Dagster config flag on PR B). Dims and `fact_posts` remain full tables (small local demo).
+- **Tests:** unique / not_null / relationships / accepted_values + singular reconciliation tests vs OLTP counts; source freshness on `view_events`.
+- **Exposures:** `/analytics` and `/insights` declared in `dbt/models/marts/exposures.yml`.
+- **Docs:** `cd dbt && dbt docs generate` (after a warehouse build).
+
+## Notebook
+
+`notebooks/parquet_analysis.ipynb` reads `warehouse/out/*.parquet` with pandas (outputs cleared in git).
 
 ## Engine / fallback
 
-This environment uses the **`duckdb` Node native addon** successfully. If native bindings fail on another machine:
+Requires Python (`pipeline/` via uv) and DuckDB. If native bindings fail:
 
-1. Prefer upgrading Node / rebuilding `duckdb`.
-2. Documented fallback: export the same tables as Parquet via a pure-JS writer (e.g. Arrow/Parquet WASM) using the same in-memory star rows — keep `warehouse/models/00_schema.sql` as the contract. The build script prints a pointer to this doc on failure.
-
-## Example OLAP query (DuckDB CLI)
-
-```sql
-SELECT d.date_id, COUNT(*) AS views, AVG(f.dwell_ms) AS avg_dwell
-FROM fact_post_views f
-JOIN dim_date d ON d.date_sk = f.date_sk
-GROUP BY 1
-ORDER BY 1;
-```
+1. Prefer upgrading Python / reinstalling `duckdb` / `dbt-duckdb`.
+2. Legacy Node path: `npm run warehouse:build:ts` (deprecated).

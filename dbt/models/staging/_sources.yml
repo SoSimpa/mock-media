@@ -1,0 +1,45 @@
+version: 2
+
+sources:
+  - name: oltp
+    description: Live Mock Media SQLite OLTP (attached read-only as DuckDB catalog `oltp`).
+    schema: main
+    database: oltp
+    freshness:
+      warn_after: {count: 48, period: hour}
+      error_after: {count: 168, period: hour}
+    loaded_at_field: ingested_at
+    tables:
+      - name: users
+        description: App users (auth + profile).
+        freshness: null
+        columns:
+          - name: id
+            tests: [not_null, unique]
+      - name: posts
+        freshness: null
+        columns:
+          - name: id
+            tests: [not_null, unique]
+      - name: view_events
+        description: Append-only view dwell events.
+        loaded_at_field: ingested_at
+        columns:
+          - name: event_id
+            tests: [not_null, unique]
+          - name: surface
+            tests:
+              - accepted_values:
+                  values: ["feed", "profile", "post"]
+      - name: likes
+        freshness: null
+      - name: comments
+        freshness: null
+      - name: follows
+        freshness: null
+      - name: reposts
+        freshness: null
+      - name: bookmarks
+        freshness: null
+      - name: post_stats_lifetime
+        freshness: null

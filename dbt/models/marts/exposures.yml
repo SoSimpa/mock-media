@@ -1,0 +1,37 @@
+version: 2
+
+exposures:
+  - name: author_analytics_dashboard
+    label: Author analytics (/analytics)
+    type: dashboard
+    maturity: medium
+    url: /analytics
+    description: >
+      Author-facing post stats (views, dwell) from SQLite rollups; warehouse facts
+      power deeper OLAP analysis of the same events.
+    depends_on:
+      - ref('fact_post_views')
+      - ref('fact_posts')
+      - ref('dim_post')
+      - ref('dim_user')
+      - source('oltp', 'post_stats_lifetime')
+    owner:
+      name: Database Manager
+      email: anton@example.com
+
+  - name: engagement_insights
+    label: Engagement insights (/insights)
+    type: dashboard
+    maturity: medium
+    url: /insights
+    description: >
+      Platform DAU/WAU/MAU, retention, and activation funnel. App reads SQLite
+      activity unions; warehouse engagement facts support offline analysis.
+    depends_on:
+      - ref('fact_engagement')
+      - ref('fact_post_views')
+      - ref('dim_user')
+      - ref('dim_date')
+    owner:
+      name: Database Manager
+      email: anton@example.com

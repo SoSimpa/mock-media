@@ -92,7 +92,7 @@ export const LESSONS: Lesson[] = [
     summary: "Views land in append-only view_events; ETL with a watermark builds daily and lifetime aggregates authors can read.",
     paragraphs: [
       "The client counts a view when a post is ≥50% visible for one second, then tracks dwell while it stays visible and the tab is focused (capped at five minutes). Batches POST to /api/analytics/events with a client event_id so retries are idempotent (INSERT OR IGNORE). sendBeacon covers pagehide.",
-      "Raw rows stay in view_events. npm run etl:views reads a watermark on (ingested_at, event_id), recomputes dirty (post_id, day) keys into post_stats_daily and post_stats_lifetime, then advances the watermark. Re-running the same window is a no-op; --rebuild clears rollups and recomputes from scratch. Authors see aggregates only — never a who-viewed list. Public surfaces may show a cheap view_count from the lifetime rollup.",
+      "Raw rows stay in view_events. npm run etl:views (Python pipeline; TS kept as etl:views:ts) reads a watermark on (ingested_at, event_id), recomputes dirty (post_id, day) keys into post_stats_daily and post_stats_lifetime, then advances the watermark. Re-running the same window is a no-op; --rebuild clears rollups and recomputes from scratch. Authors see aggregates only — never a who-viewed list. Public surfaces may show a cheap view_count from the lifetime rollup.",
     ],
     tryIt: [
       { label: "Open a post and wait ~1s", href: "/feed", note: "IntersectionObserver fires; check Network for /api/analytics/events." },
@@ -104,10 +104,10 @@ export const LESSONS: Lesson[] = [
   {
     slug: "oltp-olap-star",
     title: "OLTP vs OLAP and the star schema",
-    summary: "SQLite serves the app (OLTP). A DuckDB/Parquet warehouse star schema serves analytics (OLAP).",
+    summary: "SQLite serves the app (OLTP). dbt-duckdb builds a DuckDB/Parquet star schema for analytics (OLAP).",
     paragraphs: [
       "OLTP databases optimize for correct, concurrent writes of individual rows — posts, likes, view_events. Star schemas flip the shape: dimensions (user, post, date, surface) surround fact tables (views, engagement, posts) so analytic GROUP BYs stay readable and fast.",
-      "npm run warehouse:build copies SQLite into warehouse/mock_media.duckdb and Parquet files under warehouse/out/ (gitignored). Surrogate keys join facts to dims; natural keys reconcile back to SQLite. Watermarks make reloads incremental and idempotent. See docs/warehouse.md for the mermaid ER diagram.",
+      "npm run warehouse:build runs dbt against an attached SQLite source (staging → dims → facts), then exports Parquet under warehouse/out/ (gitignored). Surrogate keys join facts to dims; natural keys and singular tests reconcile back to SQLite. Incremental models keep reloads idempotent. See docs/warehouse.md and the lineage image docs/img/dbt-lineage.png. Dagster orchestration of these steps is deferred to a follow-up PR.",
     ],
     tryIt: [
       { label: "Read the warehouse docs", href: "/learn/oltp-olap-star", note: "Then run npm run warehouse:build locally and open docs/warehouse.md." },
@@ -115,6 +115,21 @@ export const LESSONS: Lesson[] = [
       { label: "Schema explorer", href: "/schema" },
     ],
     tables: ["users", "posts", "view_events", "likes", "follows"],
+  },
+  {
+    slug: "python-dbt-pipeline",
+    title: "Python ETL and dbt (without orchestration yet)",
+    summary: "Rollups and the warehouse now ship as a Python package + dbt project; npm scripts are thin wrappers.",
+    paragraphs: [
+      "view_events still land in SQLite from the Next.js API. npm run etl:views / dq:views / etl:interest call the pipeline/ Python package (same tables and watermark semantics as the older TypeScript libs). Parity tests compare TS vs Python on synthetic data.",
+      "npm run warehouse:build runs dbt-duckdb models with tests (unique, not_null, relationships, accepted_values) and exposures for /analytics and /insights. Full Dagster asset graphs, schedules, and Compose are intentionally not in this lesson — see PR B/C and docs/pipeline.md.",
+    ],
+    tryIt: [
+      { label: "Pipeline docs", href: "/learn/python-dbt-pipeline", note: "Also read docs/pipeline.md in the repo." },
+      { label: "Author analytics after ETL", href: "/analytics" },
+      { label: "OLTP vs OLAP lesson", href: "/learn/oltp-olap-star" },
+    ],
+    tables: ["view_events", "post_stats_daily", "post_stats_lifetime", "user_interest", "etl_watermarks"],
   },
   {
     slug: "ranked-feed",

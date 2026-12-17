@@ -1,0 +1,14 @@
+# Local profile — paths overridden by MOCK_MEDIA_SQLITE / MOCK_MEDIA_DUCKDB.
+# Never commit secrets; this file only references local gitignored DB paths.
+mock_media:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: "{{ env_var('MOCK_MEDIA_DUCKDB', '../warehouse/mock_media.duckdb') }}"
+      threads: 4
+      attach:
+        - path: "{{ env_var('MOCK_MEDIA_SQLITE', '../data/app.db') }}"
+          type: sqlite
+          alias: oltp
+          read_only: true

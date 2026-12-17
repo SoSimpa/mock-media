@@ -1,0 +1,49 @@
+[build-system]
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "mock-media-pipeline"
+version = "0.1.0"
+description = "Python ETL + DQ for Mock Media (views, interest) and dbt warehouse helpers"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "dbt-core==1.10.13",
+  "dbt-duckdb==1.9.6",
+  "duckdb==1.3.2",
+  "jupyter==1.1.1",
+  "nbformat==5.10.4",
+  "pandas==2.3.2",
+  "pyarrow==21.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest==8.4.2",
+  "ruff==0.12.12",
+]
+
+[project.scripts]
+mm-etl-views = "mock_media_pipeline.cli:etl_views_main"
+mm-dq-views = "mock_media_pipeline.cli:dq_views_main"
+mm-etl-interest = "mock_media_pipeline.cli:etl_interest_main"
+mm-warehouse = "mock_media_pipeline.cli:warehouse_main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mock_media_pipeline"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.hatch.build.targets.wheel.sources]
+"src/mock_media_pipeline" = "mock_media_pipeline"

@@ -1,0 +1,66 @@
+version: 2
+
+models:
+  - name: fact_post_views
+    description: Grain = one view_events row (event_id).
+    columns:
+      - name: view_sk
+        tests: [unique, not_null]
+      - name: event_id
+        tests: [unique, not_null]
+      - name: post_sk
+        tests:
+          - not_null
+          - relationships:
+              to: ref('dim_post')
+              field: post_sk
+      - name: date_sk
+        tests:
+          - not_null
+          - relationships:
+              to: ref('dim_date')
+              field: date_sk
+      - name: surface_sk
+        tests:
+          - not_null
+          - relationships:
+              to: ref('dim_surface')
+              field: surface_sk
+      - name: dwell_ms
+        tests: [not_null]
+
+  - name: fact_engagement
+    description: Likes, comments, reposts, bookmarks, follows.
+    columns:
+      - name: engagement_sk
+        tests: [unique, not_null]
+      - name: event_type
+        tests:
+          - not_null
+          - accepted_values:
+              values: ["like", "comment", "repost", "follow", "bookmark"]
+      - name: actor_user_sk
+        tests:
+          - not_null
+          - relationships:
+              to: ref('dim_user')
+              field: user_sk
+      - name: source_pk
+        tests: [not_null]
+
+  - name: fact_posts
+    description: One row per post with engagement counters.
+    columns:
+      - name: post_sk
+        tests:
+          - unique
+          - not_null
+          - relationships:
+              to: ref('dim_post')
+              field: post_sk
+      - name: author_user_sk
+        tests:
+          - not_null
+          - relationships:
+              to: ref('dim_user')
+              field: user_sk
