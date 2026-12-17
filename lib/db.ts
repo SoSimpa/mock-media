@@ -23,7 +23,10 @@ import {
   readUpload,
   tryDeleteUpload,
   UploadError,
+  isAllowedImageMime,
 } from "./uploads";
+import { getMediaForPost, insertMediaForPost, type MediaItem, type MediaInsertInput } from "./media";
+export type { MediaItem } from "./media";
 
 // ---------------------------------------------------------------------------
 // Connection
@@ -521,6 +524,8 @@ export interface PostView {
   bookmarked_by_me: boolean;
   /** Public lifetime view count from ETL rollup (cheap; 0 until etl:views). */
   view_count: number;
+  /** Normalized attachments (images + video). Empty when none. */
+  media: MediaItem[];
 }
 
 export interface CommentView {
@@ -650,7 +655,23 @@ function mapPostRow(v: unknown[]): PostView {
     reposted_by_me: Boolean(v[17]),
     bookmarked_by_me: Boolean(v[18]),
     view_count: (v[19] as number) ?? 0,
+    media: [],
   };
+}
+
+function attachMedia(posts: PostView[]) {
+  const db = getDb();
+  for (const p of posts) {
+    const { media } = getMediaForPost(db, p.id);
+    p.media = media;
+    // Prefer normalized media[0] for legacy single-slot fields when present.
+    const primary = media[0];
+    if (primary) {
+      p.media_path = primary.path;
+      p.media_mime = primary.mime;
+      p.media_url = primary.url;
+    }
+  }
 }
 
 function postRows(sql: string, params: Record<string, unknown>, attachQuotes = true) {
@@ -658,6 +679,7 @@ function postRows(sql: string, params: Record<string, unknown>, attachQuotes = t
   const columns = stmt.columns().map((c, i) => (i === 7 ? "author_id" : i === 12 ? "author_created_at" : c.name));
   const rows = stmt.all(params) as unknown[][];
   const posts: PostView[] = rows.map(mapPostRow);
+  attachMedia(posts);
   if (attachQuotes) attachQuotedPosts(posts, (params.viewer as number | null | undefined) ?? null);
   const raw = rows.map((v) => Object.fromEntries(columns.map((c, i) => [c, v[i]])));
   return { posts, raw, columns };
@@ -959,6 +981,8 @@ export interface CreatePostInput {
   media_path?: string | null;
   media_mime?: string | null;
   quote_of_post_id?: number | null;
+  /** Extra/normalized attachments (multi-image or video). position order preserved. */
+  media?: MediaInsertInput[] | null;
 }
 
 /** Ensure media_path is owned by this user, exists on disk, and mime matches bytes. */
@@ -974,7 +998,14 @@ function validateOwnedMedia(authorId: number, media_path: string, media_mime: st
   if (!safe.startsWith(prefix)) {
     throw new DbError("VALIDATION_ERROR", "media_path must be an upload owned by you", "media_path");
   }
-  const allowed = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+  const allowed = [
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/gif",
+    "video/mp4",
+    "video/webm",
+  ];
   if (!allowed.includes(media_mime)) {
     throw new DbError("VALIDATION_ERROR", "Invalid media_mime", "media_mime");
   }
@@ -984,6 +1015,63 @@ function validateOwnedMedia(authorId: number, media_path: string, media_mime: st
     throw new DbError("VALIDATION_ERROR", "media_mime does not match stored file", "media_mime");
   }
   return safe;
+}
+
+function normalizeMediaItem(
+  authorId: number,
+  m: MediaInsertInput,
+  fallbackPosition: number,
+): MediaInsertInput {
+  let safe: string;
+  try {
+    safe = assertSafeRelPath(m.path);
+  } catch (err) {
+    if (err instanceof UploadError) throw new DbError("VALIDATION_ERROR", err.message, "media");
+    throw err;
+  }
+  const prefix = "posts/" + authorId + "/";
+  if (!safe.startsWith(prefix)) {
+    throw new DbError("VALIDATION_ERROR", "media path must be an upload owned by you", "media");
+  }
+  const kind = m.kind === "video" || m.mime.startsWith("video/") ? "video" : "image";
+  const file = readUpload(safe);
+  if (!file) throw new DbError("VALIDATION_ERROR", "Uploaded media file not found", "media");
+  if (file.mime !== m.mime) {
+    throw new DbError("VALIDATION_ERROR", "media mime does not match stored file", "media");
+  }
+  if (kind === "image" && !isAllowedImageMime(m.mime)) {
+    throw new DbError("VALIDATION_ERROR", "Invalid image mime", "media");
+  }
+  if (kind === "video" && m.mime !== "video/mp4" && m.mime !== "video/webm") {
+    throw new DbError("VALIDATION_ERROR", "Invalid video mime", "media");
+  }
+  let poster: string | null = m.poster_path ?? null;
+  if (poster) {
+    let posterSafe: string;
+    try {
+      posterSafe = assertSafeRelPath(poster);
+    } catch (err) {
+      if (err instanceof UploadError) throw new DbError("VALIDATION_ERROR", err.message, "media");
+      throw err;
+    }
+    if (!posterSafe.startsWith(prefix)) {
+      throw new DbError("VALIDATION_ERROR", "poster must be an upload owned by you", "media");
+    }
+    const posterFile = readUpload(posterSafe);
+    if (!posterFile || !isAllowedImageMime(posterFile.mime)) {
+      throw new DbError("VALIDATION_ERROR", "poster must be an image upload you own", "media");
+    }
+    poster = posterSafe;
+  }
+  return {
+    kind,
+    path: safe,
+    mime: m.mime,
+    position: Number.isFinite(m.position) ? m.position : fallbackPosition,
+    bytes: m.bytes ?? null,
+    duration_ms: kind === "video" ? (m.duration_ms ?? null) : null,
+    poster_path: poster,
+  };
 }
 
 export function createPost(authorId: number, body: string, input: Omit<CreatePostInput, "body"> = {}): PostView {
@@ -997,6 +1085,43 @@ export function createPost(authorId: number, body: string, input: Omit<CreatePos
   }
   if (media_path !== null && media_mime !== null) {
     media_path = validateOwnedMedia(authorId, media_path, media_mime);
+  }
+
+  const mediaItems = (input.media ?? []).slice(0, 8);
+  const normalizedMedia: MediaInsertInput[] = [];
+  for (let i = 0; i < mediaItems.length; i++) {
+    normalizedMedia.push(normalizeMediaItem(authorId, mediaItems[i]!, i));
+  }
+
+  // Single legacy media_path also lands in the normalized media table.
+  if (normalizedMedia.length === 0 && media_path && media_mime) {
+    const kind = media_mime.startsWith("video/") ? "video" : "image";
+    normalizedMedia.push(
+      normalizeMediaItem(
+        authorId,
+        {
+          kind,
+          path: media_path,
+          mime: media_mime,
+          position: 0,
+          bytes: null,
+          duration_ms: null,
+          poster_path: null,
+        },
+        0,
+      ),
+    );
+  }
+
+  // Legacy posts.media_* may still be image-only on upgraded DBs (001 CHECK).
+  // Mirror the first image; video-only posts leave legacy columns null and use media[].
+  const firstImage = normalizedMedia.find((m) => m.kind === "image");
+  if (firstImage) {
+    media_path = firstImage.path;
+    media_mime = firstImage.mime;
+  } else {
+    media_path = null;
+    media_mime = null;
   }
 
   const quote_of_post_id: number | null = input.quote_of_post_id ?? null;
@@ -1016,6 +1141,7 @@ export function createPost(authorId: number, body: string, input: Omit<CreatePos
   };
   const info = mapConstraintErrors(() => getDb().prepare(SQL.insertPost).run(params), "Author not found");
   const postId = Number(info.lastInsertRowid);
+  if (normalizedMedia.length > 0) insertMediaForPost(getDb(), postId, normalizedMedia);
   linkHashtagsForPost(postId, text);
   createMentionsFromBody({ actorId: authorId, body: text, postId, commentId: null });
   if (quote_of_post_id !== null) {
@@ -1089,12 +1215,20 @@ export function deletePost(postId: number, requesterId: number): DeletePostResul
   const mediaRow = db.prepare("SELECT media_path FROM posts WHERE id = @post_id").get({ post_id: postId }) as
     | { media_path: string | null }
     | undefined;
+  // Capture paths before DELETE (media rows CASCADE away with the post).
+  const mediaRows = db
+    .prepare("SELECT path, poster_path FROM media WHERE post_id = @post_id")
+    .all({ post_id: postId }) as { path: string; poster_path: string | null }[];
   const likesRemoved = (db.prepare(SQL.countLikesOnPost).get({ post_id: postId }) as { n: number }).n;
   const commentsRemoved = (db.prepare(SQL.countCommentsOnPost).get({ post_id: postId }) as { n: number }).n;
   const repostsRemoved = (db.prepare(SQL.countRepostsOnPost).get({ post_id: postId }) as { n: number }).n;
   const bookmarksRemoved = (db.prepare(SQL.countBookmarksOnPost).get({ post_id: postId }) as { n: number }).n;
   const info = db.prepare(SQL.deletePost).run({ post_id: postId, author_id: requesterId });
   if (info.changes !== 1) return { status: "not_found" };
+  for (const m of mediaRows) {
+    tryDeleteUpload(m.path);
+    tryDeleteUpload(m.poster_path);
+  }
   tryDeleteUpload(mediaRow?.media_path);
 
   const params = { post_id: postId, author_id: requesterId };

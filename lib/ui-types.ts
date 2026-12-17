@@ -53,6 +53,21 @@ export interface PublicUser {
   created_at: string
 }
 
+/** Normalized post attachment (image or video). */
+export interface MediaItem {
+  id: number
+  post_id: number
+  kind: 'image' | 'video'
+  path: string
+  mime: string
+  position: number
+  bytes: number | null
+  duration_ms: number | null
+  poster_path: string | null
+  url: string
+  poster_url: string | null
+}
+
 export interface PostView {
   id: number
   body: string
@@ -72,6 +87,8 @@ export interface PostView {
   bookmarked_by_me: boolean
   /** Public lifetime view count from ETL rollup (0 until etl:views). */
   view_count: number
+  /** Normalized attachments (images + video). Empty when none. */
+  media?: MediaItem[]
 }
 
 export interface CommentView {

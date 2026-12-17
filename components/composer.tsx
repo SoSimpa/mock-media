@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import { ImagePlus, Send, X } from 'lucide-react'
+import { Film, ImagePlus, Send, X } from 'lucide-react'
 import { Avatar } from './ui'
 import { RichText } from './rich-text'
 import { useApp } from './providers'
@@ -9,6 +9,14 @@ import { getApi } from '@/lib/ui-api'
 import type { PostView } from '@/lib/ui-types'
 
 const MAX = 280
+const ACCEPT_MEDIA =
+  'image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm'
+
+type PendingMedia = {
+  file: File
+  previewUrl: string
+  kind: 'image' | 'video'
+}
 
 export function Composer({
   onPosted,
@@ -25,26 +33,42 @@ export function Composer({
   const [body, setBody] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
-  const [pendingFile, setPendingFile] = useState<File | null>(null)
+  const [pending, setPending] = useState<PendingMedia[]>([])
   const fileRef = useRef<HTMLInputElement>(null)
   if (!user) return null
   const left = MAX - body.length
 
-  function clearImage() {
-    setPendingFile(null)
-    if (previewUrl) URL.revokeObjectURL(previewUrl)
-    setPreviewUrl(null)
+  function clearMedia() {
+    for (const p of pending) URL.revokeObjectURL(p.previewUrl)
+    setPending([])
     if (fileRef.current) fileRef.current.value = ''
   }
 
   function onPickFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0]
-    if (!file) return
-    if (previewUrl) URL.revokeObjectURL(previewUrl)
-    setPendingFile(file)
-    setPreviewUrl(URL.createObjectURL(file))
+    const files = Array.from(e.target.files ?? [])
+    if (files.length === 0) return
+    const next: PendingMedia[] = [...pending]
+    for (const file of files) {
+      if (next.length >= 8) break
+      const kind = file.type.startsWith('video/') ? 'video' : 'image'
+      next.push({
+        file,
+        previewUrl: URL.createObjectURL(file),
+        kind,
+      })
+    }
+    setPending(next)
     setError(null)
+    if (fileRef.current) fileRef.current.value = ''
+  }
+
+  function removeAt(index: number) {
+    setPending((prev) => {
+      const copy = [...prev]
+      const [removed] = copy.splice(index, 1)
+      if (removed) URL.revokeObjectURL(removed.previewUrl)
+      return copy
+    })
   }
 
   async function submit(e: React.FormEvent) {
@@ -52,22 +76,41 @@ export function Composer({
     setBusy(true)
     setError(null)
     try {
-      let media_path: string | null = null
-      let media_mime: string | null = null
-      const hadUpload = !!pendingFile
-      if (pendingFile) {
-        const up = await getApi().uploadImage(pendingFile, 'post')
-        media_path = up.media_path
-        media_mime = up.media_mime
+      const hadUpload = pending.length > 0
+      const uploaded: Array<{
+        kind: 'image' | 'video'
+        path: string
+        mime: string
+        position: number
+        bytes: number | null
+        duration_ms: number | null
+        poster_path: string | null
+      }> = []
+
+      for (let i = 0; i < pending.length; i++) {
+        const item = pending[i]!
+        const up = await getApi().uploadImage(item.file, 'post')
         setActionTraces(up.trace)
+        uploaded.push({
+          kind: up.kind,
+          path: up.media_path,
+          mime: up.media_mime,
+          position: i,
+          bytes: up.bytes,
+          duration_ms: up.duration_ms,
+          poster_path: up.poster_path,
+        })
       }
+
+      const primary = uploaded[0]
       const p = await getApi().createPost(body, {
-        media_path,
-        media_mime,
+        media_path: primary?.path ?? null,
+        media_mime: primary?.mime ?? null,
         quote_of_post_id: quoteOf?.id ?? null,
+        media: uploaded.length > 0 ? uploaded : null,
       })
       setBody('')
-      clearImage()
+      clearMedia()
       onClearQuote?.()
       if (hadUpload) setHoodOpen(true)
       onPosted?.(p)
@@ -110,31 +153,53 @@ export function Composer({
             aria-label="Post body"
             className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[15px] outline-none focus:border-[#18453B] focus:bg-white focus:ring-2 focus:ring-[#18453B]/15"
           />
-          {previewUrl && (
-            <div className="relative mt-2">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={previewUrl} alt="" data-testid="composer-image-preview" className="max-h-48 rounded-xl border border-slate-200 object-cover" />
-              <button
-                type="button"
-                onClick={clearImage}
-                aria-label="Remove image"
-                className="absolute right-2 top-2 rounded-full bg-white/90 p-1 text-slate-600 shadow hover:bg-white"
-              >
-                <X size={14} />
-              </button>
+          {pending.length > 0 && (
+            <div className="mt-2 grid gap-2 sm:grid-cols-2" data-testid="composer-media-preview">
+              {pending.map((item, index) => (
+                <div key={item.previewUrl} className="relative">
+                  {item.kind === 'video' ? (
+                    <video
+                      src={item.previewUrl}
+                      data-testid="composer-video-preview"
+                      className="max-h-48 w-full rounded-xl border border-slate-200 bg-black object-contain"
+                      muted
+                      playsInline
+                      controls
+                      preload="metadata"
+                    />
+                  ) : (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={item.previewUrl}
+                      alt=""
+                      data-testid="composer-image-preview"
+                      className="max-h-48 w-full rounded-xl border border-slate-200 object-cover"
+                    />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => removeAt(index)}
+                    aria-label="Remove media"
+                    className="absolute right-2 top-2 rounded-full bg-white/90 p-1 text-slate-600 shadow hover:bg-white"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              ))}
             </div>
           )}
           {error && <p className="mt-1 text-sm text-rose-600">{error}</p>}
           <div className="mt-2 flex items-center justify-between gap-2">
             <span className="font-mono text-[11px] text-slate-400">
-              INSERT INTO posts (author_id, body{pendingFile ? ', media_path' : ''}
-              {quoteOf ? ', quote_of_post_id' : ''}) …
+              INSERT INTO posts …; INSERT INTO media …
+              {quoteOf ? ' (quote)' : ''}
             </span>
             <div className="flex items-center gap-2">
               <input
                 ref={fileRef}
                 type="file"
-                accept="image/jpeg,image/png,image/webp,image/gif"
+                accept={ACCEPT_MEDIA}
+                multiple
                 className="hidden"
                 data-testid="composer-image-input"
                 onChange={onPickFile}
@@ -144,10 +209,20 @@ export function Composer({
                 data-testid="composer-attach-image"
                 onClick={() => fileRef.current?.click()}
                 className="rounded-full p-2 text-slate-500 hover:bg-slate-100 hover:text-[#18453B]"
-                title="Attach image"
-                aria-label="Attach image"
+                title="Attach image or video"
+                aria-label="Attach image or video"
               >
                 <ImagePlus size={18} />
+              </button>
+              <button
+                type="button"
+                data-testid="composer-attach-video"
+                onClick={() => fileRef.current?.click()}
+                className="rounded-full p-2 text-slate-500 hover:bg-slate-100 hover:text-[#18453B]"
+                title="Attach video (mp4/webm)"
+                aria-label="Attach video"
+              >
+                <Film size={18} />
               </button>
               <span className={'text-xs ' + (left < 20 ? 'text-amber-600' : 'text-slate-400')}>{left}</span>
               <button

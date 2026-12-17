@@ -299,7 +299,20 @@ export const api = {
 
   async createPost(
     body: string,
-    opts: { media_path?: string | null; media_mime?: string | null; quote_of_post_id?: number | null } = {},
+    opts: {
+      media_path?: string | null
+      media_mime?: string | null
+      quote_of_post_id?: number | null
+      media?: Array<{
+        kind: 'image' | 'video'
+        path: string
+        mime: string
+        position?: number
+        bytes?: number | null
+        duration_ms?: number | null
+        poster_path?: string | null
+      }> | null
+    } = {},
   ): Promise<PostView> {
     const r = await request<{ post: PostView }>('/posts', {
       method: 'POST',
@@ -308,21 +321,27 @@ export const api = {
         media_path: opts.media_path ?? null,
         media_mime: opts.media_mime ?? null,
         quote_of_post_id: opts.quote_of_post_id ?? null,
+        media: opts.media ?? null,
       }),
     })
     return r.post
   },
 
-  async uploadImage(file: File, purpose: 'post' | 'avatar' = 'post'): Promise<{
+  async uploadImage(file: File, purpose: 'post' | 'avatar' = 'post', poster?: File | null): Promise<{
     media_path: string
     media_mime: string
     url: string
     bytes: number
+    kind: 'image' | 'video'
+    duration_ms: number | null
+    poster_path: string | null
+    poster_url: string | null
     trace: QueryTrace[]
   }> {
     const form = new FormData()
     form.append('file', file)
     form.append('purpose', purpose)
+    if (poster) form.append('poster', poster)
     let res: Response
     try {
       res = await fetch('/api/uploads', { method: 'POST', body: form, credentials: 'same-origin', cache: 'no-store' })
@@ -345,6 +364,10 @@ export const api = {
       media_mime: string
       url: string
       bytes: number
+      kind?: 'image' | 'video'
+      duration_ms?: number | null
+      poster_path?: string | null
+      poster_url?: string | null
       trace?: unknown
     }
     return {
@@ -352,6 +375,10 @@ export const api = {
       media_mime: r.media_mime,
       url: r.url,
       bytes: r.bytes,
+      kind: r.kind ?? (r.media_mime.startsWith('video/') ? 'video' : 'image'),
+      duration_ms: r.duration_ms ?? null,
+      poster_path: r.poster_path ?? null,
+      poster_url: r.poster_url ?? null,
       trace: normalizeTrace(r.trace),
     }
   },

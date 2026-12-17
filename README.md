@@ -97,7 +97,7 @@ Keyset paging convention for feeds and later list endpoints: order by `(created_
 
 **View analytics (M2.5):** client IntersectionObserver → `POST /api/analytics/events` → append-only `view_events` → ETL → `post_stats_*`. Author UI at `/analytics` and per-post panel. Public `view_count` on posts. Never commit `data/`, `*.db`, or `.env.local`. See `db/EXPLAIN_ANALYTICS.md`.
 
-Local image uploads store relative paths under `uploads/` (`posts.media_path` / avatar URLs via `/api/media/…`). Files are gitignored; type/size validated on write; served only through `GET /api/media/…`.
+Local media uploads (images + mp4/webm video) store relative paths under `uploads/` (`posts.media_path` / normalized `media` table / avatar URLs via `/api/media/…`). Files are gitignored; MIME + magic-byte validated on write (video ≤50 MB; MP4 duration capped when `mvhd` is present); served only through `GET /api/media/…`. HTML5 player does not autoplay with sound.
 
 ---
 

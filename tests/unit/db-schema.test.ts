@@ -56,6 +56,7 @@ describe('lib/db.ts connection (PRAGMA foreign_keys)', () => {
       'follows',
       'hashtags',
       'likes',
+      'media',
       'mentions',
       'messages',
       'mutes',

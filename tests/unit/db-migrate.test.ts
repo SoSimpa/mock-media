@@ -117,6 +117,7 @@ describe('M1 → M2 upgrade path', () => {
       'post_stats_daily',
       'post_stats_lifetime',
       'etl_watermarks',
+      'media',
       'users_fts',
       'posts_fts',
       'hashtags_fts',

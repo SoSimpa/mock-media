@@ -22,6 +22,33 @@ function jpegStub(): Buffer {
   ])
 }
 
+/** Minimal MP4: ftyp + moov/mvhd (timescale=1000, duration=2500 → 2.5s). */
+function mp4Stub(durationMs = 2500): Buffer {
+  function box(type: string, payload: Buffer) {
+    const header = Buffer.alloc(8)
+    header.writeUInt32BE(8 + payload.length, 0)
+    header.write(type, 4, 4, 'ascii')
+    return Buffer.concat([header, payload])
+  }
+  const ftyp = box(
+    'ftyp',
+    Buffer.concat([Buffer.from('isom'), Buffer.from([0, 0, 0, 0]), Buffer.from('isomavc1')]),
+  )
+  const mvhdPayload = Buffer.alloc(108)
+  mvhdPayload.writeUInt32BE(0, 0) // version+flags
+  mvhdPayload.writeUInt32BE(1000, 12) // timescale
+  mvhdPayload.writeUInt32BE(durationMs, 16) // duration in timescale units
+  mvhdPayload.writeUInt32BE(0x00010000, 20) // rate
+  mvhdPayload.writeUInt16BE(0x0100, 24) // volume
+  const moov = box('moov', box('mvhd', mvhdPayload))
+  return Buffer.concat([ftyp, moov])
+}
+
+/** Minimal WebM: EBML header magic only (sniff). */
+function webmStub(): Buffer {
+  return Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1f])
+}
+
 type DbModule = typeof import('../../lib/db')
 type UploadsModule = typeof import('../../lib/uploads')
 let db: DbModule
@@ -103,6 +130,9 @@ describe('createPost with media + quote', () => {
     expect(post.media_path).toBe(saved.media_path)
     expect(post.media_mime).toBe('image/jpeg')
     expect(post.media_url).toBe(saved.url)
+    expect(post.media).toHaveLength(1)
+    expect(post.media[0]!.kind).toBe('image')
+    expect(post.media[0]!.path).toBe(saved.media_path)
     expect(post.repost_count).toBe(0)
     expect(post.reposted_by_me).toBe(false)
     expect(post.bookmarked_by_me).toBe(false)
@@ -130,6 +160,96 @@ describe('createPost with media + quote', () => {
 
     const notifs = db.getNotifications(2, { limit: 20 })
     expect(notifs.notifications.some((n) => n.type === 'quote' && n.post_id === quote.id)).toBe(true)
+  })
+})
+
+describe('video uploads', () => {
+  it('sniffs mp4/webm, parses mp4 duration, rejects oversized and too-long mp4', () => {
+    const mp4 = mp4Stub(2500)
+    expect(uploads.sniffVideoMime(mp4)).toBe('video/mp4')
+    expect(uploads.parseMp4DurationMs(mp4)).toBe(2500)
+    expect(uploads.sniffVideoMime(webmStub())).toBe('video/webm')
+
+    const saved = uploads.saveVideoUpload({
+      userId: 1,
+      buffer: mp4,
+      declaredMime: 'video/mp4',
+    })
+    expect(saved.kind).toBe('video')
+    expect(saved.media_mime).toBe('video/mp4')
+    expect(saved.duration_ms).toBe(2500)
+    expect(saved.media_path).toMatch(/^posts\/1\/[a-f0-9-]{36}\.mp4$/)
+    expect(fs.existsSync(path.join(uploadDir, saved.media_path))).toBe(true)
+
+    expect(() =>
+      uploads.saveVideoUpload({ userId: 1, buffer: Buffer.from('not-video'), declaredMime: 'video/mp4' }),
+    ).toThrow(/MP4|WebM/)
+
+    const long = mp4Stub(uploads.MAX_VIDEO_DURATION_MS + 1000)
+    expect(() => uploads.saveVideoUpload({ userId: 1, buffer: long, declaredMime: 'video/mp4' })).toThrow(
+      /3 minutes/,
+    )
+
+    const big = Buffer.concat([mp4, Buffer.alloc(uploads.MAX_VIDEO_BYTES)])
+    expect(() => uploads.saveVideoUpload({ userId: 1, buffer: big })).toThrow(/50 MB/)
+  })
+
+  it('createPost stores video in media table with SQL-backed PostView.media', () => {
+    const saved = uploads.saveVideoUpload({
+      userId: 1,
+      buffer: mp4Stub(2000),
+      declaredMime: 'video/mp4',
+      posterBuffer: png1x1(),
+      posterDeclaredMime: 'image/png',
+    })
+    expect(saved.poster_path).toMatch(/^posts\/1\//)
+
+    const post = db.createPost(1, 'video post #clip', {
+      media: [
+        {
+          kind: 'video',
+          path: saved.media_path,
+          mime: saved.media_mime,
+          position: 0,
+          bytes: saved.bytes,
+          duration_ms: saved.duration_ms,
+          poster_path: saved.poster_path,
+        },
+      ],
+    })
+    expect(post.media).toHaveLength(1)
+    expect(post.media[0]!.kind).toBe('video')
+    expect(post.media[0]!.mime).toBe('video/mp4')
+    expect(post.media[0]!.duration_ms).toBe(2000)
+    expect(post.media[0]!.poster_path).toBe(saved.poster_path)
+    expect(post.media[0]!.url).toBe(saved.url)
+    expect(post.media_url).toBe(saved.url)
+    // Legacy columns stay null for video-only (upgrade-path CHECK may be image-only).
+    expect(post.media_path).toBe(saved.media_path)
+    expect(post.media_mime).toBe('video/mp4')
+
+    const row = db
+      .getDb()
+      .prepare('SELECT kind, mime, duration_ms, poster_path FROM media WHERE post_id = ?')
+      .get(post.id) as { kind: string; mime: string; duration_ms: number; poster_path: string }
+    expect(row.kind).toBe('video')
+    expect(row.mime).toBe('video/mp4')
+    expect(row.duration_ms).toBe(2000)
+    expect(row.poster_path).toBe(saved.poster_path)
+  })
+
+  it('supports multi-image via media array', () => {
+    const a = uploads.saveImageUpload({ userId: 1, purpose: 'post', buffer: png1x1(), declaredMime: 'image/png' })
+    const b = uploads.saveImageUpload({ userId: 1, purpose: 'post', buffer: jpegStub(), declaredMime: 'image/jpeg' })
+    const post = db.createPost(1, 'album', {
+      media: [
+        { kind: 'image', path: a.media_path, mime: a.media_mime, position: 0 },
+        { kind: 'image', path: b.media_path, mime: b.media_mime, position: 1 },
+      ],
+    })
+    expect(post.media).toHaveLength(2)
+    expect(post.media.map((m) => m.mime)).toEqual(['image/png', 'image/jpeg'])
+    expect(post.media_path).toBe(a.media_path)
   })
 })
 

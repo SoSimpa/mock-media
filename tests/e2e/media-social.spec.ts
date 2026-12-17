@@ -15,6 +15,29 @@ function writeTempPng(): string {
   return p
 }
 
+/** Minimal MP4 with ftyp + mvhd (2.5s) for upload/play e2e. */
+function writeTempMp4(): string {
+  function box(type: string, payload: Buffer) {
+    const header = Buffer.alloc(8)
+    header.writeUInt32BE(8 + payload.length, 0)
+    header.write(type, 4, 4, 'ascii')
+    return Buffer.concat([header, payload])
+  }
+  const ftyp = box(
+    'ftyp',
+    Buffer.concat([Buffer.from('isom'), Buffer.from([0, 0, 0, 0]), Buffer.from('isomavc1')]),
+  )
+  const mvhdPayload = Buffer.alloc(108)
+  mvhdPayload.writeUInt32BE(1000, 12)
+  mvhdPayload.writeUInt32BE(2500, 16)
+  mvhdPayload.writeUInt32BE(0x00010000, 20)
+  mvhdPayload.writeUInt16BE(0x0100, 24)
+  const data = Buffer.concat([ftyp, box('moov', box('mvhd', mvhdPayload))])
+  const p = path.join(os.tmpdir(), 'mm-e2e-' + Date.now() + '.mp4')
+  fs.writeFileSync(p, data)
+  return p
+}
+
 async function uiLogin(page: Page, username: string, password = DEMO_PASSWORD) {
   await page.goto('/login')
   const form = page.getByTestId('login-form')
@@ -37,6 +60,42 @@ async function loginAs(page: Page, username: string) {
   await page.goto('/feed')
   await expect(page.getByTestId('logout')).toBeVisible()
 }
+
+test.describe('video uploads', () => {
+  test('composer can attach a video; player renders without autoplay sound', async ({ page }) => {
+    const u = uniq()
+    await apiSignup(page.request, u)
+    await loginAs(page, u)
+    const mp4Path = writeTempMp4()
+    try {
+      await page.goto('/compose')
+      const composer = page.getByTestId('composer')
+      await composer.locator('textarea').fill('video post ' + u)
+      await composer.getByTestId('composer-image-input').setInputFiles(mp4Path)
+      await expect(composer.getByTestId('composer-video-preview')).toBeVisible()
+      await composer.getByRole('button', { name: 'Post' }).click()
+      await expect(page).toHaveURL(/\/feed/)
+      const card = page.getByTestId('post-card').filter({ hasText: 'video post ' + u })
+      const video = card.getByTestId('post-video')
+      await expect(video).toBeVisible()
+      const src = await video.getAttribute('src')
+      expect(src).toMatch(/^\/api\/media\/posts\//)
+      // No autoplay: video should not be playing with sound on load.
+      const autoplay = await video.evaluate((el: HTMLVideoElement) => ({
+        autoplay: el.autoplay,
+        paused: el.paused,
+        muted: el.muted,
+      }))
+      expect(autoplay.autoplay).toBe(false)
+      expect(autoplay.paused).toBe(true)
+      const media = await page.request.get(src!)
+      expect(media.status()).toBe(200)
+      expect(media.headers()['content-type']).toMatch(/video\/mp4/)
+    } finally {
+      fs.rmSync(mp4Path, { force: true })
+    }
+  })
+})
 
 test.describe('image uploads', () => {
   test('composer can attach an image; media is served from /api/media', async ({ page }) => {
