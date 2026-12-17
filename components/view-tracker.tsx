@@ -72,7 +72,7 @@ function flushQueue(beacon: boolean) {
   }
   if (globalQueue.pending.length === 0) return
   const batch = globalQueue.pending.splice(0, MAX_BATCH)
-  const body = JSON.stringify({ events: batch })
+  const body = JSON.stringify({ schema_version: 1, events: batch })
   if (beacon && typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
     const blob = new Blob([body], { type: 'application/json' })
     const ok = navigator.sendBeacon('/api/analytics/events', blob)

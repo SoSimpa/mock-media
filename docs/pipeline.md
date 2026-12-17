@@ -98,7 +98,7 @@ Every CLI step (`mm-etl-views`, `mm-dq-views`, `mm-etl-interest`, `mm-warehouse`
 | `freshness_watermark` | ETL watermark when applicable |
 | `status` / `error` | `running` → `success` \| `failed` |
 
-The **Pipeline health** panel on `/insights` reads recent runs + per-job 24h counts (SQL also in Under the Hood). Migration: `db/migrations/006_pipeline_runs.sql`.
+The **Pipeline health** panel on `/insights` reads recent runs + per-job 24h counts (SQL also in Under the Hood). Migration: `db/migrations/006_pipeline_runs.sql`. Contract soft-rejects from `/api/analytics/events` show as `contract_rejects_24h` (see [`contracts.md`](contracts.md)).
 
 ## Never commit
 

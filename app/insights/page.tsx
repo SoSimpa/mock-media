@@ -34,6 +34,7 @@ interface PipelineHealth {
   running_count: number
   failed_count_24h: number
   success_count_24h: number
+  contract_rejects_24h: number
 }
 
 interface InsightsPayload {
@@ -156,6 +157,10 @@ export default function InsightsPage() {
             <p className="text-xs text-muted" data-testid="pipeline-health-summary">
               24h: {health.success_count_24h} ok · {health.failed_count_24h} failed
               {health.running_count > 0 ? ` · ${health.running_count} running` : ''}
+              {' · '}
+              <span data-testid="contract-rejects-24h">
+                {health.contract_rejects_24h} contract rejects
+              </span>
             </p>
           )}
         </div>

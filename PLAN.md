@@ -58,8 +58,8 @@ Append-only `view_events` (IntersectionObserver ingest, idempotent `event_id`), 
 - **PR A** — Python package + dbt-duckdb + Parquet + parity tests + docs — **merged** (#23)
 - **PR B** — Dagster orchestration (assets, schedule, UI) — **merged** (#24)
 - **PR C** — docker-compose + CI gates — **merged** (#25)
-- **Observability** — `pipeline_runs` + Pipeline health on `/insights` (this work)
-- **Contracts** — versioned `/api/analytics/events` schema + dead-letter (stacked)
+- **Observability** — `pipeline_runs` + Pipeline health on `/insights` (#27)
+- **Contracts** — versioned `/api/analytics/events` schema + dead-letter (this work; stacked on #27)
 - **Benchmarks** — 5–10M events, EXPLAIN, `docs/benchmarks.md` (stacked)
 
 **Engagement insights:** `/insights` DAU/WAU/MAU, retention, funnels, **pipeline health**.

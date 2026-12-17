@@ -121,6 +121,7 @@ describe('M1 → M2 upgrade path', () => {
       'post_stats_lifetime',
       'etl_watermarks',
       'pipeline_runs',
+      'analytics_event_dead_letters',
       'media',
       'user_interest',
       'ranked_feed_snapshots',

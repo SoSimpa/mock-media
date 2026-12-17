@@ -449,6 +449,7 @@ describe('SQL injection', () => {
       'post_stats_lifetime',
       'etl_watermarks',
       'pipeline_runs',
+      'analytics_event_dead_letters',
     ]) {
       expect(tables, required).toContain(required)
     }

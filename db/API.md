@@ -389,10 +389,11 @@ Cannot report your own post (`400`).
 Local-only pipeline: IntersectionObserver client → append-only `view_events` → `npm run etl:views` → `post_stats_daily` / `post_stats_lifetime`. Authors see aggregates only (never who-viewed). Public `PostView.view_count` is the cheap lifetime rollup (0 until ETL runs). See `db/EXPLAIN_ANALYTICS.md`.
 
 ### POST /api/analytics/events
-Batch ingest (auth optional). Rate-limited (~120 batches/min/IP).
+Batch ingest (auth optional). Rate-limited (~120 batches/min/IP). **Contract `schema_version: 1` required.**
 Request:
 ```json
 {
+  "schema_version": 1,
   "events": [
     {
       "event_id": "e_<uuid>",
@@ -408,7 +409,8 @@ Request:
 - Max 50 events/batch. `event_id` / `session_id`: 8–64 `[A-Za-z0-9_-]`.
 - `dwell_ms`: integer 0–300000 (5 min cap). `viewer_id` must **not** be sent — taken from the JWT cookie when present.
 - Idempotent: `INSERT OR IGNORE` on `event_id`. Missing `post_id` rows are skipped (counted in `rejected_missing_post`).
-- Response `200`: `{ ok, accepted, duplicates, rejected_missing_post, trace? }`. Bad payload → `400`. Also accepts `sendBeacon` (`text/plain` / bare JSON).
+- **Soft contract rejects:** per-event shape failures are written to `analytics_event_dead_letters` and counted as `rejected_contract`; valid siblings still ingest. Missing/unsupported `schema_version` or empty/oversized batch → `400` (also dead-lettered as a poison pill).
+- Response `200`: `{ ok, schema_version, batch_id, accepted, duplicates, rejected_missing_post, rejected_contract, trace? }`. Also accepts `sendBeacon` (`text/plain` / bare JSON). See `docs/contracts.md`. Pipeline health on `/insights` shows `contract_rejects_24h`.
 
 ### GET /api/posts/:id/analytics?trace=1  (auth, author only)
 Response `200`: `{ post_id, lifetime: PostStats, days: PostStatsDaily[], trace? }`.

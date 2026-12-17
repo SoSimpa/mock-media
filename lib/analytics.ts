@@ -6,6 +6,7 @@
  * view_events) → npm run etl:views (post_stats_daily / post_stats_lifetime).
  * Authors see aggregates only — never a who-viewed list.
  */
+import { randomBytes } from "node:crypto";
 import { getDb, postExists, type QueryTrace } from "./db";
 import { DbError } from "./db";
 
@@ -13,6 +14,10 @@ export const DWELL_CAP_MS = 300_000; // 5 minutes
 export const MAX_EVENTS_PER_BATCH = 50;
 export const ANALYTICS_RATE = { limit: 120, windowMs: 60_000 } as const;
 export const VIEWS_PIPELINE = "views";
+
+/** Current POST /api/analytics/events JSON contract version. */
+export const EVENTS_SCHEMA_VERSION = 1 as const;
+export const SUPPORTED_EVENTS_SCHEMA_VERSIONS = new Set<number>([EVENTS_SCHEMA_VERSION]);
 
 export type ViewSurface = "feed" | "profile" | "post";
 
@@ -23,6 +28,19 @@ export interface ViewEventInput {
   surface: ViewSurface;
   started_at: string;
   dwell_ms: number;
+}
+
+export interface EventReject {
+  reason: string;
+  index: number | null;
+  event: unknown;
+}
+
+export interface ValidatedEventBatch {
+  schema_version: number;
+  events: ViewEventInput[];
+  rejects: EventReject[];
+  batch_id: string;
 }
 
 export interface PostStatsRow {
@@ -108,6 +126,10 @@ export const ANALYTICS_SQL = {
     "SELECT COALESCE((SELECT views FROM post_stats_lifetime WHERE post_id = p.id), 0)",
 } as const;
 
+function newBatchId(): string {
+  return "b_" + randomBytes(12).toString("hex");
+}
+
 /** Validate one client event; throws DbError on bad shape. */
 export function validateViewEvent(raw: unknown, index: number): ViewEventInput {
   const field = (name: string) => `events[${index}].${name}`;
@@ -157,7 +179,32 @@ export function validateViewEvent(raw: unknown, index: number): ViewEventInput {
   };
 }
 
-export function validateEventBatch(body: Record<string, unknown>): ViewEventInput[] {
+/**
+ * Versioned batch contract (schema_version=1).
+ * Batch-level errors still throw. Per-event contract failures are soft-rejected
+ * into `rejects` (caller writes dead-letter) so valid siblings still ingest.
+ */
+export function validateEventBatch(body: Record<string, unknown>): ValidatedEventBatch {
+  const batch_id = newBatchId();
+
+  if (!("schema_version" in body)) {
+    throw new DbError(
+      "VALIDATION_ERROR",
+      `schema_version is required (current=${EVENTS_SCHEMA_VERSION})`,
+      "schema_version",
+    );
+  }
+  if (typeof body.schema_version !== "number" || !Number.isInteger(body.schema_version)) {
+    throw new DbError("VALIDATION_ERROR", "schema_version must be an integer", "schema_version");
+  }
+  if (!SUPPORTED_EVENTS_SCHEMA_VERSIONS.has(body.schema_version)) {
+    throw new DbError(
+      "VALIDATION_ERROR",
+      `Unsupported schema_version ${body.schema_version}; supported: ${[...SUPPORTED_EVENTS_SCHEMA_VERSIONS].join(",")}`,
+      "schema_version",
+    );
+  }
+
   if (!Array.isArray(body.events)) {
     throw new DbError("VALIDATION_ERROR", "events must be an array", "events");
   }
@@ -171,7 +218,93 @@ export function validateEventBatch(body: Record<string, unknown>): ViewEventInpu
       "events",
     );
   }
-  return body.events.map((e, i) => validateViewEvent(e, i));
+
+  const events: ViewEventInput[] = [];
+  const rejects: EventReject[] = [];
+  for (let i = 0; i < body.events.length; i++) {
+    try {
+      events.push(validateViewEvent(body.events[i], i));
+    } catch (err) {
+      const reason =
+        err instanceof DbError ? err.message : err instanceof Error ? err.message : "invalid event";
+      rejects.push({ reason, index: i, event: body.events[i] });
+    }
+  }
+
+  return {
+    schema_version: body.schema_version,
+    events,
+    rejects,
+    batch_id,
+  };
+}
+
+const ENSURE_DEAD_LETTER = `
+CREATE TABLE IF NOT EXISTS analytics_event_dead_letters (
+  id               INTEGER PRIMARY KEY,
+  schema_version   INTEGER,
+  reason           TEXT    NOT NULL
+                           CHECK (length(reason) BETWEEN 1 AND 256),
+  event_json       TEXT
+                           CHECK (event_json IS NULL OR length(event_json) <= 8000),
+  batch_id         TEXT
+                           CHECK (batch_id IS NULL OR (
+                             length(batch_id) BETWEEN 8 AND 64
+                             AND batch_id NOT GLOB '*[^a-zA-Z0-9_-]*'
+                           )),
+  created_at       TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_analytics_dead_letters_created
+  ON analytics_event_dead_letters(created_at DESC, id DESC);
+`;
+
+export function ensureAnalyticsDeadLetterTable(db = getDb()): void {
+  db.exec(ENSURE_DEAD_LETTER);
+}
+
+/** Persist soft rejects (and optional batch-level poison) to the dead-letter table. */
+export function writeEventDeadLetters(
+  rejects: EventReject[],
+  opts: { schema_version?: number | null; batch_id?: string | null } = {},
+): number {
+  if (rejects.length === 0) return 0;
+  const db = getDb();
+  ensureAnalyticsDeadLetterTable(db);
+  const insert = db.prepare(
+    `INSERT INTO analytics_event_dead_letters (schema_version, reason, event_json, batch_id)
+     VALUES (?, ?, ?, ?)`,
+  );
+  const run = db.transaction((rows: EventReject[]) => {
+    let n = 0;
+    for (const r of rows) {
+      const json =
+        r.event === undefined
+          ? null
+          : JSON.stringify(r.event).slice(0, 8000);
+      insert.run(
+        opts.schema_version ?? null,
+        r.reason.slice(0, 256),
+        json,
+        opts.batch_id ?? null,
+      );
+      n += 1;
+    }
+    return n;
+  });
+  return run(rejects);
+}
+
+export function countContractRejects24h(): number {
+  const db = getDb();
+  ensureAnalyticsDeadLetterTable(db);
+  return (
+    db
+      .prepare(
+        `SELECT COUNT(*) AS n FROM analytics_event_dead_letters
+         WHERE created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 day')`,
+      )
+      .get() as { n: number }
+  ).n;
 }
 
 /**

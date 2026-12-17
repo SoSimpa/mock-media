@@ -21,6 +21,7 @@ test.describe('engagement insights dashboard', () => {
     await expect(page.getByTestId('insights-kpis')).toBeVisible()
     await expect(page.getByTestId('pipeline-health')).toBeVisible()
     await expect(page.getByTestId('pipeline-health')).toContainText(/Pipeline health/i)
+    await expect(page.getByTestId('contract-rejects-24h')).toBeVisible()
     await expect(page.getByTestId('insights-funnel')).toBeVisible()
     await expect(page.getByTestId('insights-funnel')).toContainText(/signup/i)
     await expect(page.getByTestId('insights-dau')).toBeVisible()
