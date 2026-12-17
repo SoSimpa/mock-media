@@ -55,8 +55,8 @@ Append-only `view_events` (IntersectionObserver ingest, idempotent `event_id`), 
 **Warehouse export:** `npm run warehouse:build` → **dbt-duckdb** star schema (`dim_*` / `fact_*`) + Parquet under gitignored `warehouse/out/`; see `docs/warehouse.md` and `docs/pipeline.md`. Python ports of `etl:views` / `dq:views` / `etl:interest` live in `pipeline/` (TS kept as `*:ts` for parity).
 
 **Pipeline stack (post-M2.5, stacked PRs — do not merge without Anton):**
-- **PR A** — Python package + dbt-duckdb + Parquet + parity tests + docs (this work)
-- **PR B** — Dagster orchestration (assets, schedule, UI)
+- **PR A** — Python package + dbt-duckdb + Parquet + parity tests + docs
+- **PR B** — Dagster orchestration (assets, schedule, UI) — this work
 - **PR C** — docker-compose + CI gates
 
 **Engagement insights:** `/insights` DAU/WAU/MAU, retention, funnels (stacked PR).

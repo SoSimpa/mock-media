@@ -27,7 +27,8 @@
     "etl:interest:ts": "tsx scripts/etl-interest.ts",
     "pipeline:test": "bash -lc 'cd pipeline && uv run pytest'",
     "pipeline:lint": "bash -lc 'cd pipeline && uv run ruff check src tests'",
-    "dbt:build": "bash scripts/run-python.sh mm-warehouse"
+    "dbt:build": "bash scripts/run-python.sh mm-warehouse",
+    "dagster:dev": "bash scripts/run-dagster.sh"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

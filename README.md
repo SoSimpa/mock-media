@@ -2,7 +2,7 @@
 
 Educational mock social app. The point is to make data engineering visible: password hashing (bcrypt), relational SQLite schemas (joins, foreign keys), JWT payloads, and raw SQL — not to hide them behind an ORM.
 
-**Stack:** Next.js (App Router, TypeScript) · SQLite via `better-sqlite3` (raw SQL) · Python ETL + **dbt-duckdb** warehouse · `bcryptjs` · JWT (`jose`) in an httpOnly cookie · Vitest + Playwright + pytest/ruff.
+**Stack:** Next.js (App Router, TypeScript) · SQLite via `better-sqlite3` (raw SQL) · Python ETL + **dbt-duckdb** warehouse + **Dagster** · `bcryptjs` · JWT (`jose`) in an httpOnly cookie · Vitest + Playwright + pytest/ruff.
 
 Repo: https://github.com/SoSimpa/mock-media
 
@@ -97,7 +97,8 @@ npm run warehouse:build               # incremental dbt-duckdb → DuckDB + Parq
 npm run warehouse:build -- --partition-date=YYYY-MM-DD  # rebuild one day
 npm run warehouse:build -- --full-rebuild               # only path with dbt --full-refresh
 npm run etl:interest                  # Python user_interest + engagement counters
-npm run pipeline:test                 # pytest (incl. TS↔Python parity)
+npm run dagster:dev                   # Dagster UI (http://127.0.0.1:3001)
+npm run pipeline:test                 # pytest (incl. TS↔Python parity + Dagster defs)
 npm run pipeline:lint                 # ruff
 ```
 
@@ -140,7 +141,7 @@ Open the **Under the Hood** panel on auth and feed screens (header button, or pr
 
 Guided tours and catalog:
 
-- **`/learn`** — short lessons on hashing, JWTs, joins/feeds, indexes/keyset paging, cascades, view analytics, OLTP/OLAP, and secure password reset.
+- **`/learn`** — short lessons on hashing, JWTs, joins/feeds, indexes/keyset paging, cascades, view analytics, OLTP/OLAP, Python/dbt, Dagster orchestration, and secure password reset.
 - **`/schema`** — live schema explorer (tables/columns/indexes/FKs from `sqlite_master` + PRAGMA) with a relationship diagram.
 - **`/analytics`** — author post stats (top by views / avg dwell) from ETL rollups.
 - **`/insights`** — platform DAU/WAU/MAU, retention heatmap, activation funnel (SQL in Under the Hood).
@@ -162,7 +163,6 @@ Schema highlights for Milestone 2: notifications, FTS5 search, `edited_at`, loca
 | `db/INTEGRITY_CHECKS.md` | SQLite constraint checklist |
 | `db/schema.sql` | Full current schema |
 | `db/migrations/` | Upgrade scripts from older schemas |
-| `docs/pipeline.md` | Python ETL + dbt warehouse (PR A) |
+| `docs/pipeline.md` | Python ETL + dbt + Dagster orchestration |
 | `docs/warehouse.md` | Star schema / Parquet / lineage |
-
 License: [MIT](./LICENSE).

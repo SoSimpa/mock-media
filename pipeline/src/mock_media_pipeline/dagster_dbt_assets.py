@@ -1,0 +1,64 @@
+"""dagster-dbt assets for the mock_media dbt-duckdb project."""
+
+import os
+from collections.abc import Mapping
+from typing import Any
+
+from dagster import AssetKey, BackfillPolicy
+from dagster_dbt import (
+    DagsterDbtTranslator,
+    DagsterDbtTranslatorSettings,
+    DbtCliResource,
+    dbt_assets,
+)
+
+from mock_media_pipeline.dagster_project import (
+    DAILY_PARTITIONS,
+    DEFAULT_RETRY,
+    GROUP_DBT,
+    ensure_dbt_manifest,
+    sqlite_path,
+)
+from mock_media_pipeline.warehouse import warehouse_paths
+
+dbt_project = ensure_dbt_manifest()
+
+_TRANSLATOR_SETTINGS = DagsterDbtTranslatorSettings(enable_duplicate_source_asset_keys=True)
+
+
+class MockMediaDbtTranslator(DagsterDbtTranslator):
+    """Map dbt oltp sources onto the views_etl asset so the graph is linear."""
+
+    def __init__(self) -> None:
+        super().__init__(settings=_TRANSLATOR_SETTINGS)
+
+    def get_asset_key(self, dbt_resource_props: Mapping[str, Any]) -> AssetKey:
+        if dbt_resource_props.get("resource_type") == "source":
+            return AssetKey("views_etl")
+        return super().get_asset_key(dbt_resource_props)
+
+    def get_group_name(self, dbt_resource_props: Mapping[str, Any]) -> str | None:
+        if dbt_resource_props.get("resource_type") == "source":
+            return None
+        return GROUP_DBT
+
+
+@dbt_assets(
+    manifest=dbt_project.manifest_path,
+    project=dbt_project,
+    partitions_def=DAILY_PARTITIONS,
+    dagster_dbt_translator=MockMediaDbtTranslator(),
+    backfill_policy=BackfillPolicy.single_run(),
+    retry_policy=DEFAULT_RETRY,
+)
+def mock_media_dbt_assets(context, dbt: DbtCliResource):
+    """Run `dbt build` for the selected models (includes tests)."""
+    sqlite = sqlite_path()
+    duck = warehouse_paths()["db"]
+    duck.parent.mkdir(parents=True, exist_ok=True)
+    os.environ["MOCK_MEDIA_SQLITE"] = str(sqlite.resolve())
+    os.environ["MOCK_MEDIA_DUCKDB"] = str(duck.resolve())
+    os.environ["DBT_PROFILES_DIR"] = str(dbt_project.project_dir)
+    # DuckDB adapter rejects incremental_strategy='merge' on re-runs; local teaching
+    # builds use --full-refresh (same as mm-warehouse --full-rebuild).
+    yield from dbt.cli(["build", "--full-refresh"], context=context).stream()

@@ -107,10 +107,11 @@ export const LESSONS: Lesson[] = [
     summary: "SQLite serves the app (OLTP). dbt-duckdb builds a DuckDB/Parquet star schema for analytics (OLAP).",
     paragraphs: [
       "OLTP databases optimize for correct, concurrent writes of individual rows — posts, likes, view_events. Star schemas flip the shape: dimensions (user, post, date, surface) surround fact tables (views, engagement, posts) so analytic GROUP BYs stay readable and fast.",
-      "npm run warehouse:build runs dbt against an attached SQLite source (staging → dims → facts), then exports Parquet under warehouse/out/ (gitignored). Surrogate keys join facts to dims; natural keys and singular tests reconcile back to SQLite. Incremental models keep reloads idempotent. See docs/warehouse.md and the lineage image docs/img/dbt-lineage.png. Dagster orchestration of these steps is deferred to a follow-up PR.",
+      "npm run warehouse:build runs dbt against an attached SQLite source (staging → dims → facts), then exports Parquet under warehouse/out/ (gitignored). Surrogate keys join facts to dims; natural keys and singular tests reconcile back to SQLite. Incremental models keep reloads idempotent. See docs/warehouse.md and the lineage image docs/img/dbt-lineage.png. Dagster materializes this path as software-defined assets — see the orchestration lesson.",
     ],
     tryIt: [
       { label: "Read the warehouse docs", href: "/learn/oltp-olap-star", note: "Then run npm run warehouse:build locally and open docs/warehouse.md." },
+      { label: "Orchestration lesson", href: "/learn/orchestration" },
       { label: "View analytics lesson", href: "/learn/view-analytics" },
       { label: "Schema explorer", href: "/schema" },
     ],
@@ -118,16 +119,36 @@ export const LESSONS: Lesson[] = [
   },
   {
     slug: "python-dbt-pipeline",
-    title: "Python ETL and dbt (without orchestration yet)",
-    summary: "Rollups and the warehouse now ship as a Python package + dbt project; npm scripts are thin wrappers.",
+    title: "Python ETL and dbt",
+    summary: "Rollups and the warehouse ship as a Python package + dbt project; npm scripts are thin wrappers.",
     paragraphs: [
       "view_events still land in SQLite from the Next.js API. npm run etl:views / dq:views / etl:interest call the pipeline/ Python package (same tables and watermark semantics as the older TypeScript libs). Parity tests compare TS vs Python on synthetic data.",
-      "npm run warehouse:build runs dbt-duckdb models with tests (unique, not_null, relationships, accepted_values) and exposures for /analytics and /insights. Full Dagster asset graphs, schedules, and Compose are intentionally not in this lesson — see PR B/C and docs/pipeline.md.",
+      "npm run warehouse:build runs dbt-duckdb models with tests (unique, not_null, relationships, accepted_values) and exposures for /analytics and /insights. Dagster wraps the same steps as an asset graph — continue to the orchestration lesson.",
     ],
     tryIt: [
       { label: "Pipeline docs", href: "/learn/python-dbt-pipeline", note: "Also read docs/pipeline.md in the repo." },
+      { label: "Orchestration lesson", href: "/learn/orchestration" },
       { label: "Author analytics after ETL", href: "/analytics" },
       { label: "OLTP vs OLAP lesson", href: "/learn/oltp-olap-star" },
+    ],
+    tables: ["view_events", "post_stats_daily", "post_stats_lifetime", "user_interest", "etl_watermarks"],
+  },
+  {
+    slug: "orchestration",
+    title: "Orchestration with Dagster assets",
+    summary: "Software-defined assets turn ETL → DQ → dbt → interest → Parquet into a daily partitioned graph you can backfill and schedule.",
+    paragraphs: [
+      "Without an orchestrator you run scripts by hand and hope order stays correct. Dagster models each step as an asset (or asset check) with explicit dependencies: views_etl, blocking views_dq, dagster-dbt models, interest_etl, then parquet_export. Daily partitions support backfills; a 06:00 America/Detroit schedule and retry policies cover the happy path; a cheap views_lag_sensor can fire when raw events outrun the watermark.",
+      "Run npm run dagster:dev and open http://127.0.0.1:3001 to inspect the asset graph and materialize mock_media_daily. Freshness policies (~36h) flag stale exports in the UI. Compose and CI gates for this stack are reserved for a follow-up PR — see docs/pipeline.md.",
+    ],
+    tryIt: [
+      {
+        label: "Pipeline docs (Dagster)",
+        href: "/learn/orchestration",
+        note: "Locally: npm run dagster:dev then open the asset graph.",
+      },
+      { label: "Python + dbt lesson", href: "/learn/python-dbt-pipeline" },
+      { label: "Author analytics after a run", href: "/analytics" },
     ],
     tables: ["view_events", "post_stats_daily", "post_stats_lifetime", "user_interest", "etl_watermarks"],
   },

@@ -142,9 +142,10 @@ def test_interest_etl_parity(twin_dbs: tuple[Path, Path]) -> None:
     assert _table_rows(py_db, eng_sql) == _table_rows(ts_db, eng_sql)
 
 
-def test_orchestration_stub_importable() -> None:
+def test_orchestration_describe_importable() -> None:
     from mock_media_pipeline.orchestration import describe_pipeline
 
     info = describe_pipeline()
-    assert info["status"] == "stub"
+    assert info["status"] == "dagster"
     assert "etl_views" in info["steps"]
+    assert info["job"] == "mock_media_daily"
