@@ -50,9 +50,9 @@ export default function BookmarksPage() {
 
   if (authReady && !user) {
     return (
-      <div className="mx-auto max-w-lg rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+      <div className="mx-auto max-w-lg rounded-2xl border border-border bg-surface p-8 text-center shadow-sm">
         <h1 className="text-xl font-bold">Saved posts</h1>
-        <p className="mt-2 text-sm text-slate-600">
+        <p className="mt-2 text-sm text-muted">
           <Link href="/login" className="font-medium text-[#18453B] hover:underline">
             Log in
           </Link>{' '}
@@ -66,12 +66,12 @@ export default function BookmarksPage() {
     <div className="mx-auto max-w-2xl space-y-4">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Saved</h1>
-        <p className="text-sm text-slate-500">Private bookmarks — only you see this list.</p>
+        <p className="text-sm text-muted">Private bookmarks — only you see this list.</p>
       </div>
       {posts === null ? (
-        <div className="h-40 animate-pulse rounded-2xl bg-slate-200/70" />
+        <div className="h-40 animate-pulse rounded-2xl bg-surface-muted" />
       ) : posts.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-slate-300 p-8 text-center text-slate-500" data-testid="bookmarks-empty">
+        <p className="rounded-2xl border border-dashed border-border p-8 text-center text-muted" data-testid="bookmarks-empty">
           No bookmarks yet. Tap the bookmark icon on a post.
         </p>
       ) : (
@@ -97,7 +97,7 @@ export default function BookmarksPage() {
           data-testid="bookmarks-load-more"
           disabled={loadingMore}
           onClick={() => void loadMore()}
-          className="w-full rounded-xl border border-slate-200 bg-white py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+          className="w-full rounded-xl border border-border bg-surface py-2 text-sm font-medium text-foreground hover:bg-surface-muted disabled:opacity-40"
         >
           {loadingMore ? 'Loading…' : 'Load more'}
         </button>

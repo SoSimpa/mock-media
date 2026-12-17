@@ -100,13 +100,13 @@ export default function SignupPage() {
 
   const field = (name: keyof typeof form, label: string, type = 'text', extra: Record<string, string> = {}) => (
     <label className="block">
-      <span className="mb-1 block text-sm font-medium text-slate-700">{label}</span>
+      <span className="mb-1 block text-sm font-medium text-foreground">{label}</span>
       <input
         type={type}
         name={name}
         value={form[name]}
         onChange={(e) => setForm({ ...form, [name]: e.target.value })}
-        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-[15px] outline-none focus:border-[#18453B] focus:ring-2 focus:ring-[#18453B]/15"
+        className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-[15px] outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
         required
         {...extra}
       />
@@ -115,9 +115,9 @@ export default function SignupPage() {
 
   return (
     <div className="mx-auto grid max-w-5xl gap-6 lg:grid-cols-[1fr_1fr]">
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+      <div className="rounded-2xl border border-border bg-surface p-6 shadow-sm sm:p-8">
         <h1 className="text-2xl font-bold tracking-tight">Create your account</h1>
-        <p className="mt-1 text-sm text-slate-500">Your password is hashed with bcrypt (cost 10) before anything is stored.</p>
+        <p className="mt-1 text-sm text-muted">Your password is hashed with bcrypt (cost 10) before anything is stored.</p>
         <form onSubmit={submit} className="mt-6 space-y-4" data-testid="signup-form">
           {field('display_name', 'Display name', 'text', { autoComplete: 'name' })}
           {field('username', 'Username', 'text', { autoComplete: 'username', placeholder: 'lowercase, 3-30 chars' })}
@@ -129,7 +129,7 @@ export default function SignupPage() {
             {busy ? 'Hashing…' : 'Sign up'}
           </button>
         </form>
-        <p className="mt-4 text-center text-sm text-slate-500">
+        <p className="mt-4 text-center text-sm text-muted">
           Already have an account?{' '}
           <Link href="/login" className="font-medium text-[#18453B] hover:underline">
             Log in
@@ -143,23 +143,23 @@ export default function SignupPage() {
         </div>
         <div className="mt-5 space-y-4 text-sm">
           <div>
-            <div className="text-xs uppercase tracking-wide text-slate-400">Password typed</div>
+            <div className="text-xs uppercase tracking-wide text-muted">Password typed</div>
             <div className="mt-1 font-mono text-slate-200">{form.password ? '•'.repeat(form.password.length) + '  (' + form.password.length + ' chars)' : '—'}</div>
           </div>
           <div>
-            <div className="text-xs uppercase tracking-wide text-slate-400">{stored ? 'Stored in users.password_hash' : 'bcrypt hash (preview)'}{hashing ? ' · hashing…' : ''}</div>
+            <div className="text-xs uppercase tracking-wide text-muted">{stored ? 'Stored in users.password_hash' : 'bcrypt hash (preview)'}{hashing ? ' · hashing…' : ''}</div>
             {parts && shownHash ? (
               <div className="mt-1 break-all rounded-lg bg-slate-900 p-3 font-mono text-[13px] leading-6" data-testid="signup-hash-breakdown">
-                <span className="text-slate-500">$</span>
+                <span className="text-muted">$</span>
                 <span className="text-sky-300">{parts.version}</span>
-                <span className="text-slate-500">$</span>
+                <span className="text-muted">$</span>
                 <span className="text-amber-300">{String(parts.cost).padStart(2, '0')}</span>
-                <span className="text-slate-500">$</span>
+                <span className="text-muted">$</span>
                 <span className="text-emerald-300">{parts.salt}</span>
                 <span className="text-fuchsia-300">{parts.checksum}</span>
               </div>
             ) : (
-              <div className="mt-1 rounded-lg bg-slate-900 p-3 font-mono text-slate-500">Type a password to see its hash</div>
+              <div className="mt-1 rounded-lg bg-slate-900 p-3 font-mono text-muted">Type a password to see its hash</div>
             )}
           </div>
           {parts && (
@@ -170,7 +170,7 @@ export default function SignupPage() {
               <Legend color="text-fuchsia-300" label="hash (31)" value={parts.checksum} />
             </div>
           )}
-          <p className="text-xs leading-5 text-slate-400">
+          <p className="text-xs leading-5 text-muted">
             bcrypt is slow by design and salts every password, so leaked hashes are expensive to crack and identical passwords look different.
             The preview runs bcryptjs in the browser; the hash actually stored is computed on the server and returned in the signup response.
           </p>

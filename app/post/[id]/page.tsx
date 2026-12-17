@@ -71,18 +71,18 @@ export default function PostPage({ params }: { params: Promise<{ id: string }> }
 
   if (deleted) {
     return (
-      <div className="mx-auto max-w-lg rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm" data-testid="post-deleted">
+      <div className="mx-auto max-w-lg rounded-2xl border border-border bg-surface p-8 text-center shadow-sm" data-testid="post-deleted">
         <h1 className="text-lg font-semibold">Post deleted</h1>
-        <p className="mt-1 text-sm text-slate-500">Its likes and comments were removed with it (ON DELETE CASCADE). See Under the Hood.</p>
+        <p className="mt-1 text-sm text-muted">Its likes and comments were removed with it (ON DELETE CASCADE). See Under the Hood.</p>
         <Link href="/feed" className="mt-3 inline-block text-sm text-[#18453B] hover:underline">Back to feed</Link>
       </div>
     )
   }
-  if (missing) return <p className="text-center text-slate-500">Post not found.</p>
+  if (missing) return <p className="text-center text-muted">Post not found.</p>
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
-      <Link href="/feed" className="inline-flex items-center gap-1 text-sm text-slate-600 hover:text-slate-900"><ArrowLeft size={15} /> Back</Link>
+      <Link href="/feed" className="inline-flex items-center gap-1 text-sm text-muted hover:text-foreground"><ArrowLeft size={15} /> Back</Link>
       {post && (
         <PostCard
           key={post.like_count + '-' + String(post.liked_by_me)}
@@ -97,20 +97,20 @@ export default function PostPage({ params }: { params: Promise<{ id: string }> }
       )}
       {post && user && user.id === post.author.id && <PostAnalyticsPanel postId={post.id} />}
       {user ? (
-        <form onSubmit={submit} className="flex gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" data-testid="comment-form">
+        <form onSubmit={submit} className="flex gap-3 rounded-2xl border border-border bg-surface p-4 shadow-sm" data-testid="comment-form">
           <Avatar user={user} size={36} />
           <div className="flex flex-1 gap-2">
             <input value={body} onChange={(e) => setBody(e.target.value)} maxLength={280} placeholder="Write a comment" aria-label="Comment"
-              className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-[#18453B] focus:bg-white" />
+              className="flex-1 rounded-xl border border-border bg-surface-muted px-3 py-2 text-sm outline-none focus:border-brand focus:bg-surface" />
             <button type="submit" disabled={!body.trim()} className="rounded-xl bg-[#18453B] px-4 text-sm font-semibold text-white disabled:opacity-40">Comment</button>
           </div>
         </form>
       ) : (
-        authReady && <p className="text-sm text-slate-500"><Link href="/login" className="text-[#18453B] hover:underline">Log in</Link> to comment.</p>
+        authReady && <p className="text-sm text-muted"><Link href="/login" className="text-[#18453B] hover:underline">Log in</Link> to comment.</p>
       )}
       {error && <p className="text-sm text-rose-600">{error}</p>}
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" data-testid="comment-list">
-        <h2 className="border-b border-slate-100 px-4 py-3 text-sm font-semibold">{comments.length} comment{comments.length === 1 ? '' : 's'}</h2>
+      <section className="overflow-hidden rounded-2xl border border-border bg-surface shadow-sm" data-testid="comment-list">
+        <h2 className="border-b border-border px-4 py-3 text-sm font-semibold">{comments.length} comment{comments.length === 1 ? '' : 's'}</h2>
         <CommentThread
           comments={comments}
           onReply={reply}

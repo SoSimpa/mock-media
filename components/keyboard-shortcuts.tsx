@@ -123,7 +123,7 @@ export function KeyboardShortcuts() {
     <>
       {pendingG && (
         <div
-          className="pointer-events-none fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-600 shadow-sm md:bottom-6 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-300"
+          className="pointer-events-none fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-muted shadow-sm md:bottom-6"
           data-testid="shortcut-g-pending"
           role="status"
         >
@@ -141,20 +141,20 @@ export function KeyboardShortcuts() {
           onClick={() => setOpen(false)}
         >
           <div
-            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-xl dark:border-slate-700 dark:bg-slate-900"
+            className="w-full max-w-md rounded-2xl border border-border bg-surface p-5 shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 id="shortcuts-title" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
+                <h2 id="shortcuts-title" className="text-lg font-semibold text-foreground">
                   Keyboard shortcuts
                 </h2>
-                <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Ignored while typing in inputs.</p>
+                <p className="mt-1 text-sm text-muted">Ignored while typing in inputs.</p>
               </div>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="rounded-lg px-2 py-1 text-sm text-slate-500 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18453B] dark:hover:bg-slate-800"
+                className="rounded-lg px-2 py-1 text-sm text-muted hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
               >
                 Esc
               </button>
@@ -162,8 +162,8 @@ export function KeyboardShortcuts() {
             <ul className="mt-4 space-y-2">
               {SHORTCUTS.map((s) => (
                 <li key={s.keys} className="flex items-center justify-between gap-3 text-sm">
-                  <span className="text-slate-700 dark:text-slate-300">{s.action}</span>
-                  <kbd className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[12px] text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200">
+                  <span className="text-foreground">{s.action}</span>
+                  <kbd className="rounded-md border border-border bg-surface-muted px-2 py-0.5 font-mono text-[12px] text-foreground">
                     {s.keys}
                   </kbd>
                 </li>

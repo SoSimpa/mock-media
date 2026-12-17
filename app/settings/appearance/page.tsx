@@ -26,9 +26,9 @@ export default function AppearanceSettingsPage() {
 
   return (
     <div className="space-y-8" data-testid="appearance-settings">
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">
+      <section className="rounded-2xl border border-border bg-surface p-5">
         <h2 className="text-lg font-semibold">Theme</h2>
-        <p className="mt-1 text-sm text-slate-500">
+        <p className="mt-1 text-sm text-muted">
           Preference is stored in the <code>mm_prefs</code> cookie (and <code>user_settings</code> when logged in). An
           inline script applies it before paint to avoid a flash.
         </p>
@@ -44,7 +44,7 @@ export default function AppearanceSettingsPage() {
                 'rounded-xl border px-3 py-2 text-sm font-medium ' +
                 (prefs.theme === t.value
                   ? 'border-[#18453B] bg-[#18453B] text-white'
-                  : 'border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200')
+                  : 'border-border text-foreground hover:bg-surface-muted')
               }
             >
               {t.label}
@@ -53,7 +53,7 @@ export default function AppearanceSettingsPage() {
         </div>
       </section>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">
+      <section className="rounded-2xl border border-border bg-surface p-5">
         <h2 className="text-lg font-semibold">Text size</h2>
         <div className="mt-4 flex flex-wrap gap-2" role="radiogroup" aria-label="Text size">
           {SIZES.map((s) => (
@@ -67,7 +67,7 @@ export default function AppearanceSettingsPage() {
                 'rounded-xl border px-3 py-2 text-sm font-medium ' +
                 (prefs.text_size === s.value
                   ? 'border-[#18453B] bg-[#18453B] text-white'
-                  : 'border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200')
+                  : 'border-border text-foreground hover:bg-surface-muted')
               }
             >
               {s.label}
@@ -76,7 +76,7 @@ export default function AppearanceSettingsPage() {
         </div>
       </section>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">
+      <section className="rounded-2xl border border-border bg-surface p-5">
         <h2 className="text-lg font-semibold">Accessibility & density</h2>
         <div className="mt-4 space-y-3">
           <label className="flex items-center gap-2 text-sm">
@@ -109,7 +109,7 @@ export default function AppearanceSettingsPage() {
                   'rounded-xl border px-3 py-2 text-sm font-medium ' +
                   (prefs.density === d.value
                     ? 'border-[#18453B] bg-[#18453B] text-white'
-                    : 'border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200')
+                    : 'border-border text-foreground hover:bg-surface-muted')
                 }
               >
                 {d.label}

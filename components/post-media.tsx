@@ -18,7 +18,7 @@ export function PostMediaList({ media }: { media: MediaItem[] }) {
             preload="metadata"
             // muted + no autoPlay: user gesture required for sound
             poster={m.poster_url ?? undefined}
-            className="max-h-96 w-full rounded-xl border border-slate-200 bg-black object-contain"
+            className="max-h-96 w-full rounded-xl border border-border bg-black object-contain"
             src={m.url}
           >
             <a href={m.url}>Download video</a>
@@ -31,7 +31,7 @@ export function PostMediaList({ media }: { media: MediaItem[] }) {
             alt=""
             data-testid="post-media"
             data-mime={m.mime}
-            className="max-h-80 w-full rounded-xl border border-slate-200 object-cover"
+            className="max-h-80 w-full rounded-xl border border-border object-cover"
           />
         ),
       )}

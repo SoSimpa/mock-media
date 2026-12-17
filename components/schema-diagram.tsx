@@ -24,7 +24,7 @@ export function SchemaDiagram({ tables, edges }: { tables: SchemaTable[]; edges:
   const drawn = edges.filter((e) => pos.has(e.fromTable) && pos.has(e.toTable))
 
   return (
-    <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900" data-testid="schema-diagram">
+    <div className="overflow-x-auto rounded-2xl border border-border bg-surface p-3" data-testid="schema-diagram">
       <svg viewBox={`0 0 ${width} ${height}`} className="h-auto w-full min-w-[520px]" role="img" aria-label="Table relationship diagram">
         <defs>
           <marker id="fk-arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
@@ -73,7 +73,7 @@ export function SchemaDiagram({ tables, edges }: { tables: SchemaTable[]; edges:
           )
         })}
       </svg>
-      <p className="mt-2 px-1 text-xs text-slate-500 dark:text-slate-400">
+      <p className="mt-2 px-1 text-xs text-muted">
         Edges come from <code className="font-mono">PRAGMA foreign_key_list</code>. Hover a line for column + ON DELETE action.
         {tables.length > names.length ? ` Showing ${names.length} of ${tables.length} tables.` : null}
       </p>

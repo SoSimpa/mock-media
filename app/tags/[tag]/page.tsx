@@ -52,7 +52,7 @@ export default function TagPage({ params }: { params: Promise<{ tag: string }> }
         <h1 className="mt-1 text-2xl font-bold tracking-tight" data-testid="hashtag-title">
           #{tag}
         </h1>
-        <p className="text-sm text-slate-500">
+        <p className="text-sm text-muted">
           Posts tagged with this hashtag — keyset-paged via <code className="text-xs">post_hashtags</code>.
         </p>
       </div>
@@ -65,7 +65,7 @@ export default function TagPage({ params }: { params: Promise<{ tag: string }> }
         <PostCard key={p.id + '-' + (p.edited_at ?? '')} post={p} />
       ))}
       {!busy && posts.length === 0 && !error && (
-        <p className="rounded-2xl border border-dashed border-slate-300 p-8 text-center text-slate-500">
+        <p className="rounded-2xl border border-dashed border-border p-8 text-center text-muted">
           No posts with #{tag} yet.
         </p>
       )}
@@ -75,7 +75,7 @@ export default function TagPage({ params }: { params: Promise<{ tag: string }> }
           data-testid="hashtag-load-more"
           disabled={busy}
           onClick={() => void load(nextCursor)}
-          className="w-full rounded-2xl border border-slate-200 bg-white py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+          className="w-full rounded-2xl border border-border bg-surface py-3 text-sm font-semibold text-foreground hover:bg-surface-muted disabled:opacity-40"
         >
           {busy ? 'Loading…' : 'Load more'}
         </button>

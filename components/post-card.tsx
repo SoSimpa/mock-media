@@ -22,7 +22,7 @@ function LegacyPostMedia({ url, mime }: { url: string; mime: string | null }) {
         controls
         playsInline
         preload="metadata"
-        className="mt-2 max-h-96 w-full rounded-xl border border-slate-200 bg-black object-contain"
+        className="mt-2 max-h-96 w-full rounded-xl border border-border bg-black object-contain"
         src={url}
       />
     )
@@ -34,7 +34,7 @@ function LegacyPostMedia({ url, mime }: { url: string; mime: string | null }) {
       alt=""
       data-testid="post-media"
       data-mime={mime ?? undefined}
-      className="mt-2 max-h-80 w-full rounded-xl border border-slate-200 object-cover"
+      className="mt-2 max-h-80 w-full rounded-xl border border-border object-cover"
     />
   )
 }
@@ -54,13 +54,13 @@ function QuotedBlock({ post }: { post: PostView }) {
     <Link
       href={'/post/' + post.id}
       data-testid="quoted-post"
-      className="mt-2 block rounded-xl border border-slate-200 bg-slate-50/80 p-3 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/80 dark:hover:bg-slate-800"
+      className="mt-2 block rounded-xl border border-border bg-surface-muted/80 p-3 hover:bg-surface-muted"
     >
-      <div className="flex flex-wrap items-baseline gap-x-1.5 text-xs text-slate-600 dark:text-slate-300">
-        <span className="font-semibold text-slate-800 dark:text-slate-100">{post.author.display_name}</span>
+      <div className="flex flex-wrap items-baseline gap-x-1.5 text-xs text-muted">
+        <span className="font-semibold text-foreground">{post.author.display_name}</span>
         <span>@{post.author.username}</span>
       </div>
-      <p className="mt-1 line-clamp-4 whitespace-pre-wrap break-words text-sm text-slate-800 dark:text-slate-100">
+      <p className="mt-1 line-clamp-4 whitespace-pre-wrap break-words text-sm text-foreground">
         <RichText text={post.body} />
       </p>
       <PostAttachments post={post} />
@@ -78,22 +78,22 @@ function RankWhy({ post }: { post: PostView }) {
         type="button"
         data-testid="rank-why-toggle"
         onClick={() => setOpen((v) => !v)}
-        className="text-xs font-medium text-[#18453B] hover:underline dark:text-emerald-400"
+        className="text-xs font-medium text-brand hover:underline"
       >
         {open ? 'Hide ranking breakdown' : 'Why am I seeing this?'}
       </button>
       {open && (
         <div
           data-testid="rank-why-panel"
-          className="mt-1.5 rounded-xl border border-slate-200 bg-slate-50/90 px-3 py-2 text-xs leading-5 text-slate-700 dark:border-slate-700 dark:bg-slate-800/90 dark:text-slate-200"
+          className="mt-1.5 rounded-xl border border-border bg-surface-muted/90 px-3 py-2 text-xs leading-5 text-foreground"
         >
-          <div className="font-semibold text-slate-900 dark:text-slate-50">Score {why.score.toFixed(2)}</div>
+          <div className="font-semibold text-foreground">Score {why.score.toFixed(2)}</div>
           <ul className="mt-1 list-disc space-y-0.5 pl-4">
             {why.reasons.map((r) => (
               <li key={r}>{r}</li>
             ))}
           </ul>
-          <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-0.5 font-mono text-[11px] text-slate-600">
+          <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-0.5 font-mono text-[11px] text-muted">
             <dt>engagement</dt>
             <dd>{why.engagement.toFixed(2)}</dd>
             <dt>following</dt>
@@ -294,7 +294,7 @@ export function PostCard({
     : 'mt-1 whitespace-pre-wrap break-words text-[17px] leading-7'
 
   return (
-    <article data-testid="post-card" data-post-id={current.id} className="relative rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-sm transition hover:shadow-md dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+    <article data-testid="post-card" data-post-id={current.id} className="relative rounded-2xl border border-border bg-surface p-4 text-foreground shadow-sm transition hover:shadow-md">
       <ViewTracker postId={current.id} surface={surface} />
       <div className="flex gap-3">
         <Link href={'/profile/' + current.author.username}>
@@ -305,13 +305,13 @@ export function PostCard({
             <Link href={'/profile/' + current.author.username} className="font-semibold hover:underline">
               {current.author.display_name}
             </Link>
-            <span className="text-slate-500">@{current.author.username}</span>
-            <span className="text-slate-400">·</span>
-            <time className="text-slate-500" dateTime={current.created_at} title={current.created_at} suppressHydrationWarning>
+            <span className="text-muted">@{current.author.username}</span>
+            <span className="text-muted">·</span>
+            <time className="text-muted" dateTime={current.created_at} title={current.created_at} suppressHydrationWarning>
               {timeAgo(current.created_at)}
             </time>
             {current.edited_at && (
-              <span className="text-xs text-slate-400" data-testid="edited-label" title={current.edited_at}>
+              <span className="text-xs text-muted" data-testid="edited-label" title={current.edited_at}>
                 · edited
               </span>
             )}
@@ -327,7 +327,7 @@ export function PostCard({
                   }}
                   aria-label={'Edit post ' + current.id}
                   title="Edit post"
-                  className="rounded-full p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                  className="rounded-full p-1.5 text-muted transition hover:bg-surface-muted hover:text-foreground"
                 >
                   <Pencil size={15} />
                 </button>
@@ -340,7 +340,7 @@ export function PostCard({
                   }}
                   aria-label={'Delete post ' + current.id}
                   title="Delete post"
-                  className="rounded-full p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+                  className="rounded-full p-1.5 text-muted transition hover:bg-rose-50 hover:text-rose-600"
                 >
                   <Trash2 size={16} />
                 </button>
@@ -354,7 +354,7 @@ export function PostCard({
                 onChange={(e) => setEditText(e.target.value)}
                 maxLength={280}
                 rows={3}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-[#18453B] focus:bg-white"
+                className="w-full rounded-xl border border-border bg-surface-muted px-3 py-2 text-sm outline-none focus:border-brand focus:bg-surface"
                 aria-label="Edit post body"
               />
               <div className="flex items-center gap-2">
@@ -368,7 +368,7 @@ export function PostCard({
                 <button
                   type="button"
                   onClick={() => setEditing(false)}
-                  className="rounded-xl px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100"
+                  className="rounded-xl px-3 py-1.5 text-sm text-muted hover:bg-surface-muted"
                 >
                   Cancel
                 </button>
@@ -391,7 +391,7 @@ export function PostCard({
           {!editing && <PostAttachments post={current} />}
           {!editing && current.quoted_post && <QuotedBlock post={current.quoted_post} />}
           {showRankWhy && !editing && <RankWhy post={current} />}
-          <div className="mt-3 flex flex-wrap items-center gap-4 text-sm text-slate-500">
+          <div className="mt-3 flex flex-wrap items-center gap-4 text-sm text-muted">
             <Link href={'/post/' + current.id} className="flex items-center gap-1.5 hover:text-sky-600" aria-label={current.comment_count + ' comments'}>
               <MessageCircle size={17} /> {current.comment_count}
             </Link>
@@ -471,22 +471,22 @@ export function PostCard({
             >
               <Eye size={16} /> {current.view_count ?? 0}
             </span>
-            <span className="ml-auto font-mono text-[11px] text-slate-400">posts.id={current.id}</span>
+            <span className="ml-auto font-mono text-[11px] text-muted">posts.id={current.id}</span>
           </div>
           {reportOpen && user && !isOwner && (
             <form
               onSubmit={submitReport}
-              className="mt-3 space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3"
+              className="mt-3 space-y-2 rounded-xl border border-border bg-surface-muted p-3"
               data-testid="report-form"
             >
               {reportDone ? (
-                <p className="text-sm text-slate-700" data-testid="report-thanks">
+                <p className="text-sm text-foreground" data-testid="report-thanks">
                   Report filed. This demo stores it in <code>reports</code> — no auto-takedown.
                 </p>
               ) : (
                 <>
                   <label className="block text-sm">
-                    <span className="font-medium text-slate-700">Why are you reporting this post?</span>
+                    <span className="font-medium text-foreground">Why are you reporting this post?</span>
                     <textarea
                       name="reason"
                       value={reportReason}
@@ -494,7 +494,7 @@ export function PostCard({
                       maxLength={500}
                       rows={2}
                       required
-                      className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm outline-none focus:border-[#18453B]"
+                      className="mt-1 w-full rounded-lg border border-border px-2 py-1.5 text-sm outline-none focus:border-brand"
                     />
                   </label>
                   <div className="flex items-center gap-2">
@@ -508,7 +508,7 @@ export function PostCard({
                     <button
                       type="button"
                       onClick={() => setReportOpen(false)}
-                      className="rounded-lg px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100"
+                      className="rounded-lg px-3 py-1.5 text-xs text-muted hover:bg-surface-muted"
                     >
                       Cancel
                     </button>
@@ -532,7 +532,7 @@ export function PostCard({
         onConfirm={confirmDelete}
         onCancel={() => setConfirmOpen(false)}
       >
-        <p className="line-clamp-3 rounded-lg bg-slate-50 px-3 py-2 text-slate-700">{current.body}</p>
+        <p className="line-clamp-3 rounded-lg bg-surface-muted px-3 py-2 text-foreground">{current.body}</p>
         <p className="mt-2">
           This cannot be undone. Its <b>{count}</b> like{count === 1 ? '' : 's'} and <b>{current.comment_count}</b> comment
           {current.comment_count === 1 ? '' : 's'} will be removed too by <code>ON DELETE CASCADE</code>.

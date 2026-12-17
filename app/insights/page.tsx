@@ -59,7 +59,7 @@ export default function InsightsPage() {
   if (!authReady) return null
   if (!user) {
     return (
-      <p className="mx-auto max-w-2xl text-sm text-slate-500">
+      <p className="mx-auto max-w-2xl text-sm text-muted">
         <Link href="/login" className="text-[#18453B] hover:underline">
           Log in
         </Link>{' '}
@@ -74,14 +74,14 @@ export default function InsightsPage() {
     <div className="mx-auto max-w-3xl space-y-6" data-testid="insights-page">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50">Engagement insights</h1>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Engagement insights</h1>
+          <p className="mt-1 text-sm text-muted">
             DAU/WAU/MAU, signup retention, and activation funnel from SQLite activity unions. SQL in Under the Hood.
           </p>
         </div>
         <button
           type="button"
-          className="rounded-xl border border-slate-200 px-3 py-1.5 text-sm text-[#18453B] hover:bg-slate-50 dark:border-slate-700 dark:text-emerald-400"
+          className="rounded-xl border border-border px-3 py-1.5 text-sm text-[#18453B] hover:bg-surface-muted dark:text-emerald-400"
           onClick={() => {
             setActionTraces(traces)
             setHoodOpen(true)
@@ -102,16 +102,16 @@ export default function InsightsPage() {
         </dl>
       )}
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+      <section className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
         <h2 className="text-sm font-semibold">Activation funnel</h2>
         <ul className="mt-3 space-y-2" data-testid="insights-funnel">
           {(data?.funnel ?? []).map((s) => (
             <li key={s.step} className="flex items-center justify-between text-sm">
-              <span className="font-medium text-slate-800 dark:text-slate-100">{s.step.replace(/_/g, ' ')}</span>
-              <span className="text-slate-600 dark:text-slate-300">
+              <span className="font-medium text-foreground">{s.step.replace(/_/g, ' ')}</span>
+              <span className="text-muted">
                 {s.users}
                 {s.conversion_from_prev != null && (
-                  <span className="ml-2 text-xs text-slate-400">({pct(s.conversion_from_prev)} from prev)</span>
+                  <span className="ml-2 text-xs text-muted">({pct(s.conversion_from_prev)} from prev)</span>
                 )}
               </span>
             </li>
@@ -119,17 +119,17 @@ export default function InsightsPage() {
         </ul>
       </section>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+      <section className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
         <h2 className="text-sm font-semibold">Weekly signup retention</h2>
-        <p className="mt-1 text-xs text-slate-500">Rows = cohort week; columns = weeks since signup.</p>
+        <p className="mt-1 text-xs text-muted">Rows = cohort week; columns = weeks since signup.</p>
         <RetentionHeatmap cells={data?.retention ?? []} />
       </section>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+      <section className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
         <h2 className="text-sm font-semibold">DAU trend</h2>
         <div className="mt-3 overflow-x-auto">
           <table className="w-full text-left text-xs" data-testid="insights-dau">
-            <thead className="text-slate-500">
+            <thead className="text-muted">
               <tr>
                 <th className="py-1 pr-2">Day</th>
                 <th className="py-1">DAU</th>
@@ -137,7 +137,7 @@ export default function InsightsPage() {
             </thead>
             <tbody>
               {(data?.dau_series ?? []).slice(-21).map((r) => (
-                <tr key={r.day} className="border-t border-slate-100 dark:border-slate-800">
+                <tr key={r.day} className="border-t border-border">
                   <td className="py-1.5 pr-2">{r.day}</td>
                   <td className="py-1.5">{r.dau}</td>
                 </tr>
@@ -152,9 +152,9 @@ export default function InsightsPage() {
 
 function Kpi({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl bg-slate-50 px-3 py-2 dark:bg-slate-800/60">
-      <dt className="text-[11px] uppercase tracking-wide text-slate-500">{label}</dt>
-      <dd className="mt-0.5 text-lg font-semibold text-slate-900 dark:text-slate-100">{value}</dd>
+    <div className="rounded-xl bg-surface-muted px-3 py-2">
+      <dt className="text-[11px] uppercase tracking-wide text-muted">{label}</dt>
+      <dd className="mt-0.5 text-lg font-semibold text-foreground">{value}</dd>
     </div>
   )
 }
@@ -169,14 +169,14 @@ function RetentionHeatmap({
   const byKey = new Map(cells.map((c) => [c.cohort_week + '|' + c.week_offset, c]))
 
   if (cohorts.length === 0) {
-    return <p className="mt-2 text-sm text-slate-500">No retention cells yet — seed multi-week activity.</p>
+    return <p className="mt-2 text-sm text-muted">No retention cells yet — seed multi-week activity.</p>
   }
 
   return (
     <div className="mt-3 overflow-x-auto" data-testid="insights-retention">
       <table className="text-left text-[11px]">
         <thead>
-          <tr className="text-slate-500">
+          <tr className="text-muted">
             <th className="py-1 pr-2">Cohort</th>
             {offsets.map((o) => (
               <th key={o} className="px-1 py-1 font-medium">
@@ -188,7 +188,7 @@ function RetentionHeatmap({
         <tbody>
           {cohorts.map((cohort) => (
             <tr key={cohort}>
-              <td className="whitespace-nowrap py-1 pr-2 font-medium text-slate-700 dark:text-slate-200">{cohort}</td>
+              <td className="whitespace-nowrap py-1 pr-2 font-medium text-foreground">{cohort}</td>
               {offsets.map((o) => {
                 const cell = byKey.get(cohort + '|' + o)
                 const rate = cell?.retention_rate ?? 0
@@ -197,7 +197,10 @@ function RetentionHeatmap({
                   <td
                     key={o}
                     className="px-1 py-1 text-center text-white"
-                    style={{ backgroundColor: cell ? bg : 'transparent', color: cell && rate > 0.35 ? '#fff' : '#334155' }}
+                    style={{
+                      backgroundColor: cell ? bg : 'transparent',
+                      color: cell ? (rate > 0.35 ? '#fff' : 'var(--foreground)') : 'transparent',
+                    }}
                     title={cell ? `${cell.active_users}/${cell.cohort_size}` : undefined}
                   >
                     {cell ? pct(rate) : ''}

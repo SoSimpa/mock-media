@@ -113,7 +113,7 @@ function ThreadItem({
   }
 
   return (
-    <div className={node.depth > 0 ? 'border-t border-slate-100' : 'border-t border-slate-100'}>
+    <div className={node.depth > 0 ? 'border-t border-border' : 'border-t border-border'}>
       <div
         data-testid="comment"
         data-comment-id={c.id}
@@ -131,12 +131,12 @@ function ThreadItem({
             <Link href={'/profile/' + c.author.username} className="font-semibold hover:underline">
               {c.author.display_name}
             </Link>{' '}
-            <span className="text-slate-500">@{c.author.username} · </span>
-            <span className="text-slate-500" suppressHydrationWarning>
+            <span className="text-muted">@{c.author.username} · </span>
+            <span className="text-muted" suppressHydrationWarning>
               {timeAgo(c.created_at)}
             </span>
             {c.edited_at && (
-              <span className="text-xs text-slate-400" data-testid="edited-label" title={c.edited_at}>
+              <span className="text-xs text-muted" data-testid="edited-label" title={c.edited_at}>
                 {' '}
                 · edited
               </span>
@@ -152,7 +152,7 @@ function ThreadItem({
                     setEditing((v) => !v)
                   }}
                   aria-label={'Edit comment ' + c.id}
-                  className="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                  className="rounded-full p-1 text-muted hover:bg-surface-muted hover:text-foreground"
                 >
                   <Pencil size={14} />
                 </button>
@@ -164,7 +164,7 @@ function ThreadItem({
                     setConfirmOpen(true)
                   }}
                   aria-label={'Delete comment ' + c.id}
-                  className="rounded-full p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                  className="rounded-full p-1 text-muted hover:bg-rose-50 hover:text-rose-600"
                 >
                   <Trash2 size={14} />
                 </button>
@@ -172,7 +172,7 @@ function ThreadItem({
             )}
           </div>
           {node.parentAuthor && (
-            <div className="text-xs text-slate-500" data-testid="replying-to">
+            <div className="text-xs text-muted" data-testid="replying-to">
               replying to{' '}
               <Link href={'/profile/' + node.parentAuthor} className="text-[#18453B] hover:underline">
                 @{node.parentAuthor}
@@ -185,7 +185,7 @@ function ThreadItem({
                 value={editText}
                 onChange={(e) => setEditText(e.target.value)}
                 maxLength={280}
-                className="min-w-[12rem] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm outline-none focus:border-[#18453B] focus:bg-white"
+                className="min-w-[12rem] flex-1 rounded-xl border border-border bg-surface-muted px-3 py-1.5 text-sm outline-none focus:border-brand focus:bg-surface"
                 aria-label="Edit comment body"
               />
               <button
@@ -195,7 +195,7 @@ function ThreadItem({
               >
                 Save
               </button>
-              <button type="button" onClick={() => setEditing(false)} className="rounded-xl px-2 text-sm text-slate-600">
+              <button type="button" onClick={() => setEditing(false)} className="rounded-xl px-2 text-sm text-muted">
                 Cancel
               </button>
             </form>
@@ -204,13 +204,13 @@ function ThreadItem({
               <RichText text={c.body} />
             </p>
           )}
-          <div className="mt-1 flex items-center gap-3 text-xs text-slate-500">
+          <div className="mt-1 flex items-center gap-3 text-xs text-muted">
             {user && (
               <button type="button" data-testid="reply-button" onClick={() => setReplying((v) => !v)} className="font-medium hover:text-[#18453B]">
                 {replying ? 'Cancel' : 'Reply'}
               </button>
             )}
-            <span className="font-mono text-[10.5px] text-slate-400">
+            <span className="font-mono text-[10.5px] text-muted">
               comments.id={c.id} · parent_comment_id={c.parent_comment_id ?? 'NULL'}
             </span>
           </div>
@@ -223,7 +223,7 @@ function ThreadItem({
                 autoFocus
                 placeholder={'Reply to @' + c.author.username}
                 aria-label={'Reply to @' + c.author.username}
-                className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm outline-none focus:border-[#18453B] focus:bg-white"
+                className="flex-1 rounded-xl border border-border bg-surface-muted px-3 py-1.5 text-sm outline-none focus:border-brand focus:bg-surface"
               />
               <button type="submit" disabled={busy || !text.trim()} className="rounded-xl bg-[#18453B] px-3 text-sm font-semibold text-white disabled:opacity-40">
                 Reply
@@ -245,7 +245,7 @@ function ThreadItem({
         onConfirm={confirmDelete}
         onCancel={() => setConfirmOpen(false)}
       >
-        <p className="line-clamp-3 rounded-lg bg-slate-50 px-3 py-2 text-slate-700">{c.body}</p>
+        <p className="line-clamp-3 rounded-lg bg-surface-muted px-3 py-2 text-foreground">{c.body}</p>
         <p className="mt-2">Nested replies will be removed by <code>ON DELETE CASCADE</code>.</p>
         {deleteError && <p role="alert" className="mt-2 text-rose-600">{deleteError}</p>}
       </ConfirmDialog>

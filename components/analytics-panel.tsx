@@ -81,17 +81,17 @@ export function PostAnalyticsPanel({ postId }: { postId: number }) {
 
   return (
     <section
-      className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900"
+      className="rounded-2xl border border-border bg-surface p-4 shadow-sm"
       data-testid="post-analytics-panel"
     >
       <div className="flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
-          <BarChart3 size={16} className="text-[#18453B] dark:text-emerald-400" />
+        <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+          <BarChart3 size={16} className="text-brand" />
           Analytics
         </h2>
         <button
           type="button"
-          className="text-xs text-[#18453B] hover:underline dark:text-emerald-400"
+          className="text-xs text-brand hover:underline"
           onClick={() => {
             setActionTraces(traces)
             setHoodOpen(true)
@@ -100,7 +100,7 @@ export function PostAnalyticsPanel({ postId }: { postId: number }) {
           Under the Hood
         </button>
       </div>
-      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+      <p className="mt-1 text-xs text-muted">
         Aggregates only — no who-viewed list. Counts appear after <code className="text-[11px]">npm run etl:views</code>.
       </p>
       {error && <p className="mt-2 text-sm text-rose-600">{error}</p>}
@@ -115,7 +115,7 @@ export function PostAnalyticsPanel({ postId }: { postId: number }) {
       {days.length > 0 && (
         <div className="mt-4 overflow-x-auto">
           <table className="w-full text-left text-xs" data-testid="post-analytics-days">
-            <thead className="text-slate-500">
+            <thead className="text-muted">
               <tr>
                 <th className="py-1 pr-2 font-medium">Day</th>
                 <th className="py-1 pr-2 font-medium">Views</th>
@@ -125,7 +125,7 @@ export function PostAnalyticsPanel({ postId }: { postId: number }) {
             </thead>
             <tbody>
               {days.slice(0, 14).map((d) => (
-                <tr key={d.day} className="border-t border-slate-100 dark:border-slate-800">
+                <tr key={d.day} className="border-t border-border">
                   <td className="py-1.5 pr-2">{d.day}</td>
                   <td className="py-1.5 pr-2">{d.views}</td>
                   <td className="py-1.5 pr-2">{d.unique_viewers}</td>
@@ -142,9 +142,9 @@ export function PostAnalyticsPanel({ postId }: { postId: number }) {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl bg-slate-50 px-3 py-2 dark:bg-slate-800/60">
-      <dt className="text-[11px] uppercase tracking-wide text-slate-500">{label}</dt>
-      <dd className="mt-0.5 text-sm font-semibold text-slate-900 dark:text-slate-100">{value}</dd>
+    <div className="rounded-xl bg-surface-muted px-3 py-2">
+      <dt className="text-[11px] uppercase tracking-wide text-muted">{label}</dt>
+      <dd className="mt-0.5 text-sm font-semibold text-foreground">{value}</dd>
     </div>
   )
 }
@@ -184,7 +184,7 @@ export function AuthorAnalyticsDashboard() {
   if (!authReady) return null
   if (!user) {
     return (
-      <p className="text-sm text-slate-500">
+      <p className="text-sm text-muted">
         <Link href="/login" className="text-[#18453B] hover:underline">Log in</Link> to see your analytics.
       </p>
     )
@@ -193,8 +193,8 @@ export function AuthorAnalyticsDashboard() {
   return (
     <div className="space-y-6" data-testid="author-analytics-dashboard">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50">Your post analytics</h1>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">Your post analytics</h1>
+        <p className="mt-1 text-sm text-muted">
           Aggregates from <code className="text-xs">post_stats_lifetime</code> after ETL. Privacy: no who-viewed.
         </p>
       </div>
@@ -217,21 +217,21 @@ function DashTable({
   metric?: 'views' | 'dwell'
 }) {
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900">
-      <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{title}</h2>
+    <section className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
+      <h2 className="text-sm font-semibold text-foreground">{title}</h2>
       {rows.length === 0 ? (
-        <p className="mt-2 text-sm text-slate-500">No rolled-up views yet. Seed events and run ETL.</p>
+        <p className="mt-2 text-sm text-muted">No rolled-up views yet. Seed events and run ETL.</p>
       ) : (
         <ul className="mt-3 divide-y divide-slate-100 dark:divide-slate-800" data-testid={testId}>
           {rows.map((r) => (
             <li key={r.post_id} className="flex items-start justify-between gap-3 py-2.5">
               <div className="min-w-0">
-                <Link href={'/post/' + r.post_id} className="line-clamp-2 text-sm font-medium text-slate-800 hover:underline dark:text-slate-100">
+                <Link href={'/post/' + r.post_id} className="line-clamp-2 text-sm font-medium text-foreground hover:underline">
                   {r.body}
                 </Link>
-                <p className="mt-0.5 text-xs text-slate-500">#{r.post_id}</p>
+                <p className="mt-0.5 text-xs text-muted">#{r.post_id}</p>
               </div>
-              <div className="shrink-0 text-right text-xs text-slate-600 dark:text-slate-300">
+              <div className="shrink-0 text-right text-xs text-muted">
                 <div className="flex items-center justify-end gap-1 font-semibold">
                   <Eye size={12} /> {r.views}
                 </div>

@@ -116,7 +116,7 @@ export default function FeedPage() {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold tracking-tight">Home feed</h1>
-            <p className="text-sm text-slate-500">
+            <p className="text-sm text-muted">
               {tab === 'following'
                 ? 'Posts from people you follow, plus your own — keyset-paged.'
                 : 'Ranked discovery — engagement, affinity, time decay (see Under the Hood).'}
@@ -127,7 +127,7 @@ export default function FeedPage() {
         <div
           role="tablist"
           aria-label="Feed tabs"
-          className="flex gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm dark:border-slate-700 dark:bg-slate-900"
+          className="flex gap-1 rounded-xl border border-border bg-surface p-1 shadow-sm"
           data-testid="feed-tabs"
         >
           <button
@@ -140,7 +140,7 @@ export default function FeedPage() {
             onClick={() => switchTab('following')}
             className={
               'flex-1 rounded-lg px-3 py-2 text-sm font-semibold transition ' +
-              (tab === 'following' ? 'bg-[#18453B] text-white' : 'text-slate-600 hover:bg-slate-50 disabled:opacity-40')
+              (tab === 'following' ? 'bg-[#18453B] text-white' : 'text-muted hover:bg-surface-muted disabled:opacity-40')
             }
           >
             Following
@@ -153,7 +153,7 @@ export default function FeedPage() {
             onClick={() => switchTab('for_you')}
             className={
               'flex-1 rounded-lg px-3 py-2 text-sm font-semibold transition ' +
-              (tab === 'for_you' ? 'bg-[#18453B] text-white' : 'text-slate-600 hover:bg-slate-50')
+              (tab === 'for_you' ? 'bg-[#18453B] text-white' : 'text-muted hover:bg-surface-muted')
             }
           >
             For you
@@ -164,10 +164,10 @@ export default function FeedPage() {
           <Composer onPosted={() => bumpData()} />
         ) : (
           authReady && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-sm shadow-sm dark:border-slate-700 dark:bg-slate-900">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface p-4 text-sm shadow-sm">
               <span>You are browsing as a guest.</span>
               <span className="flex gap-2">
-                <Link href="/login" className="rounded-full border border-slate-200 px-3 py-1.5 font-medium hover:bg-slate-50 dark:border-slate-600 dark:hover:bg-slate-800">
+                <Link href="/login" className="rounded-full border border-border px-3 py-1.5 font-medium hover:bg-surface-muted">
                   Log in
                 </Link>
                 <Link href="/signup" className="rounded-full bg-[#18453B] px-3 py-1.5 font-medium text-white">
@@ -185,11 +185,11 @@ export default function FeedPage() {
         {posts === null ? (
           <div className="space-y-3">
             {[0, 1, 2].map((i) => (
-              <div key={i} className="h-28 animate-pulse rounded-2xl bg-slate-200/70" />
+              <div key={i} className="h-28 animate-pulse rounded-2xl bg-surface-muted" />
             ))}
           </div>
         ) : posts.length === 0 ? (
-          <p className="rounded-2xl border border-dashed border-slate-300 p-8 text-center text-slate-500">
+          <p className="rounded-2xl border border-dashed border-border p-8 text-center text-muted">
             {tab === 'following' ? 'No posts from people you follow yet. Try For you, or follow someone.' : 'No posts yet.'}
           </p>
         ) : (
@@ -203,9 +203,9 @@ export default function FeedPage() {
               />
             ))}
             <div ref={sentinelRef} className="h-8" data-testid="feed-load-more-sentinel" />
-            {loadingMore && <p className="text-center text-sm text-slate-500">Loading more…</p>}
+            {loadingMore && <p className="text-center text-sm text-muted">Loading more…</p>}
             {!nextCursor && posts.length > 0 && (
-              <p className="text-center text-xs text-slate-400" data-testid="feed-end">
+              <p className="text-center text-xs text-muted" data-testid="feed-end">
                 End of feed
               </p>
             )}
@@ -215,7 +215,7 @@ export default function FeedPage() {
                 data-testid="feed-load-more"
                 onClick={() => void loadMore()}
                 disabled={loadingMore}
-                className="mx-auto block rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                className="mx-auto block rounded-full border border-border bg-surface px-4 py-2 text-sm font-medium text-foreground hover:bg-surface-muted disabled:opacity-50"
               >
                 Load more
               </button>
@@ -225,24 +225,24 @@ export default function FeedPage() {
       </div>
 
       <aside className="space-y-4">
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+        <div className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
           <h2 className="text-sm font-semibold">Trending hashtags</h2>
           <ul className="mt-3 space-y-2" data-testid="trending-hashtags">
             {trending.length === 0 ? (
-              <li className="text-xs text-slate-500">No hashtags yet.</li>
+              <li className="text-xs text-muted">No hashtags yet.</li>
             ) : (
               trending.map((h) => (
                 <li key={h.tag}>
                   <Link href={'/tags/' + encodeURIComponent(h.tag)} className="flex items-center justify-between text-sm hover:underline">
                     <span className="font-medium text-[#18453B]">#{h.tag}</span>
-                    <span className="text-xs text-slate-500">{h.post_count} posts</span>
+                    <span className="text-xs text-muted">{h.post_count} posts</span>
                   </Link>
                 </li>
               ))
             )}
           </ul>
         </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+        <div className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
           <h2 className="text-sm font-semibold">Who to follow</h2>
           <ul className="mt-3 space-y-3">
             {people.slice(0, 6).map((u) => (
@@ -254,7 +254,7 @@ export default function FeedPage() {
                   <Link href={'/profile/' + u.username} className="block truncate text-sm font-medium hover:underline">
                     {u.display_name}
                   </Link>
-                  <div className="truncate text-xs text-slate-500">
+                  <div className="truncate text-xs text-muted">
                     @{u.username} · {u.follower_count} followers
                   </div>
                 </div>
@@ -265,8 +265,8 @@ export default function FeedPage() {
                     className={
                       'rounded-full px-3 py-1 text-xs font-semibold ' +
                       (u.is_following
-                        ? 'border border-slate-200 text-slate-600 hover:border-rose-300 hover:text-rose-600'
-                        : 'bg-slate-900 text-white hover:bg-slate-700')
+                        ? 'border border-border text-muted hover:border-rose-300 hover:text-rose-600'
+                        : 'bg-foreground text-background hover:opacity-90')
                     }
                   >
                     {u.is_following ? 'Following' : 'Follow'}
@@ -276,8 +276,8 @@ export default function FeedPage() {
             ))}
           </ul>
         </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 text-xs leading-5 text-slate-600 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
-          <div className="mb-1 text-sm font-semibold text-slate-900 dark:text-slate-50">How this feed is built</div>
+        <div className="rounded-2xl border border-border bg-surface p-4 text-xs leading-5 text-muted shadow-sm">
+          <div className="mb-1 text-sm font-semibold text-foreground">How this feed is built</div>
           Following joins <code>follows</code> (chrono keyset). For you scores posts from{' '}
           <code>post_stats_lifetime</code> + <code>user_interest</code>, freezes a ranked snapshot, then pages by
           position. Open <b>Under the Hood</b> for ranking SQL and “Why am I seeing this?” on each card.
