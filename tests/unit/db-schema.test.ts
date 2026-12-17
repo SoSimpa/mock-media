@@ -48,6 +48,7 @@ describe('lib/db.ts connection (PRAGMA foreign_keys)', () => {
       .all()
       .map((r) => (r as { name: string }).name)
     expect(tables).toEqual([
+      'analytics_event_dead_letters',
       'blocks',
       'bookmarks',
       'comments',

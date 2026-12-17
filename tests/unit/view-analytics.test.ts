@@ -67,7 +67,46 @@ describe('view event validation', () => {
     const events = Array.from({ length: analytics.MAX_EVENTS_PER_BATCH + 1 }, (_, i) =>
       validEvent({ event_id: 'e_batch_' + String(i).padStart(8, '0') }),
     )
-    expect(() => analytics.validateEventBatch({ events })).toThrow(/At most/)
+    expect(() =>
+      analytics.validateEventBatch({ schema_version: analytics.EVENTS_SCHEMA_VERSION, events }),
+    ).toThrow(/At most/)
+  })
+
+  it('requires schema_version and soft-rejects bad events into rejects[]', () => {
+    expect(() => analytics.validateEventBatch({ events: [validEvent()] })).toThrow(/schema_version/)
+    expect(() =>
+      analytics.validateEventBatch({ schema_version: 99, events: [validEvent()] }),
+    ).toThrow(/Unsupported schema_version/)
+
+    const batch = analytics.validateEventBatch({
+      schema_version: analytics.EVENTS_SCHEMA_VERSION,
+      events: [validEvent(), { ...validEvent(), event_id: 'short' }, validEvent()],
+    })
+    expect(batch.events).toHaveLength(2)
+    expect(batch.rejects).toHaveLength(1)
+    expect(batch.rejects[0]!.reason).toMatch(/event_id/)
+    expect(batch.batch_id).toMatch(/^b_/)
+  })
+
+  it('writes contract rejects to dead-letter and counts them', () => {
+    const batch = analytics.validateEventBatch({
+      schema_version: analytics.EVENTS_SCHEMA_VERSION,
+      events: [{ ...validEvent(), surface: 'home' as 'feed' }],
+    })
+    expect(batch.events).toHaveLength(0)
+    expect(batch.rejects).toHaveLength(1)
+    const n = analytics.writeEventDeadLetters(batch.rejects, {
+      schema_version: batch.schema_version,
+      batch_id: batch.batch_id,
+    })
+    expect(n).toBe(1)
+    expect(analytics.countContractRejects24h()).toBeGreaterThanOrEqual(1)
+    const row = db
+      .getDb()
+      .prepare('SELECT reason, batch_id FROM analytics_event_dead_letters ORDER BY id DESC LIMIT 1')
+      .get() as { reason: string; batch_id: string }
+    expect(row.reason).toMatch(/surface/)
+    expect(row.batch_id).toBe(batch.batch_id)
   })
 })
 

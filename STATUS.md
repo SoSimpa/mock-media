@@ -1,6 +1,7 @@
 # Status
 
-- 2026-12-17 ~3:15 AM ET: **Pipeline observability** PR open (`cursor/pipeline-observability-18a2`) off `main` after #23+#24+#25. `pipeline_runs` table + writers (CLI/Dagster/TS) + Pipeline health panel on `/insights`. **Do not merge** — Anton reviews. Contracts + benchmarks stack next.
+- 2026-12-17 ~3:25 AM ET: **Analytics contracts** PR stacked (`cursor/analytics-contracts-18a2` on #27). `schema_version: 1`, dead-letter table, rejects counter on Pipeline health. **Do not merge**.
+- 2026-12-17 ~3:15 AM ET: **Pipeline observability** PR open (`cursor/pipeline-observability-18a2` / #27) off `main` after #23+#24+#25. `pipeline_runs` + Pipeline health on `/insights`. **Do not merge**.
 - 2026-12-17 ~3:10 AM ET: **PR C** (#25) merged onto `main` (Compose + CI; Node 22).
 - 2026-12-17 ~3:00 AM ET: **PR C** Compose+CI open (`cursor/compose-ci-7b02` / #25). Anton approved merge after #23+#24 + green gates.
 - 2026-12-17 ~2:55 AM ET: **PR B** (#24) rebased onto PR A incremental tip — Dagster no longer force `--full-refresh`; passes `partition_date`. **Do not merge**.

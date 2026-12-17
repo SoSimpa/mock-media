@@ -186,6 +186,7 @@ Schema highlights for Milestone 2: notifications, FTS5 search, `edited_at`, loca
 | `db/schema.sql` | Full current schema |
 | `db/migrations/` | Upgrade scripts from older schemas |
 | `docs/pipeline.md` | Python ETL + dbt + Dagster orchestration |
+| `docs/contracts.md` | Analytics event `schema_version` + dead-letter |
 | `docs/warehouse.md` | Star schema / Parquet / lineage |
 | `docs/compose.md` | Docker Compose (web + Dagster) + seeding |
 License: [MIT](./LICENSE).

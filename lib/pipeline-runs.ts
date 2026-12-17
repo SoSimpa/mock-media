@@ -4,6 +4,7 @@
  */
 import { randomBytes } from "node:crypto";
 import type Database from "better-sqlite3";
+import { countContractRejects24h } from "./analytics";
 import { getDb, type QueryTrace } from "./db";
 
 type DB = Database.Database;
@@ -44,6 +45,8 @@ export interface PipelineHealth {
   running_count: number;
   failed_count_24h: number;
   success_count_24h: number;
+  /** Soft contract rejects written to analytics_event_dead_letters (24h). */
+  contract_rejects_24h: number;
 }
 
 const ENSURE_SQL = `
@@ -205,12 +208,15 @@ export function getPipelineHealth(opts: { limit?: number } = {}): {
       .get() as { n: number }
   ).n;
 
+  const contract_rejects_24h = countContractRejects24h();
+
   const health: PipelineHealth = {
     recent,
     by_job,
     running_count,
     failed_count_24h,
     success_count_24h,
+    contract_rejects_24h,
   };
 
   const trace: QueryTrace[] = [

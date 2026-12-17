@@ -663,7 +663,7 @@ export const api = {
     }
   },
 
-  /** POST /api/analytics/events — batch view ingest (also used by sendBeacon). */
+  /** POST /api/analytics/events — batch view ingest (contract schema_version=1). */
   async postViewEvents(events: Array<{
     event_id: string
     post_id: number
@@ -671,19 +671,37 @@ export const api = {
     surface: 'feed' | 'profile' | 'post'
     started_at: string
     dwell_ms: number
-  }>): Promise<{ ok: boolean; accepted: number; duplicates: number; rejected_missing_post: number; trace: QueryTrace[] }> {
+  }>): Promise<{
+    ok: boolean
+    accepted: number
+    duplicates: number
+    rejected_missing_post: number
+    rejected_contract: number
+    schema_version: number
+    batch_id?: string
+    trace: QueryTrace[]
+  }> {
     const r = await request<{
       ok: boolean
       accepted: number
       duplicates: number
       rejected_missing_post: number
+      rejected_contract?: number
+      schema_version?: number
+      batch_id?: string
       trace?: unknown
-    }>('/analytics/events?trace=1', { method: 'POST', body: JSON.stringify({ events }) })
+    }>('/analytics/events?trace=1', {
+      method: 'POST',
+      body: JSON.stringify({ schema_version: 1, events }),
+    })
     return {
       ok: r.ok,
       accepted: r.accepted,
       duplicates: r.duplicates,
       rejected_missing_post: r.rejected_missing_post,
+      rejected_contract: r.rejected_contract ?? 0,
+      schema_version: r.schema_version ?? 1,
+      batch_id: r.batch_id,
       trace: normalizeTrace(r.trace),
     }
   },
@@ -786,6 +804,7 @@ export const api = {
       running_count: number
       failed_count_24h: number
       success_count_24h: number
+      contract_rejects_24h: number
     }
     trace: QueryTrace[]
   }> {
@@ -837,6 +856,7 @@ export const api = {
         running_count: number
         failed_count_24h: number
         success_count_24h: number
+        contract_rejects_24h: number
       }
       trace?: unknown
     }>('/insights?' + params.toString())
@@ -851,6 +871,7 @@ export const api = {
         running_count: 0,
         failed_count_24h: 0,
         success_count_24h: 0,
+        contract_rejects_24h: 0,
       },
       trace: normalizeTrace(r.trace),
     }
