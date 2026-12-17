@@ -3,6 +3,7 @@
 import { createContext, useCallback, useSyncExternalStore, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { getApi, type HashTrace, type JwtInspect } from '@/lib/ui-api'
 import type { PublicUser, QueryTrace } from '@/lib/ui-types'
+import { ThemeProvider } from './theme-provider'
 
 export interface HashBreakdown {
   plaintextLength: number
@@ -104,7 +105,11 @@ export function Providers({ children }: { children: ReactNode }) {
     }),
     [user, authReady, hydrated, refreshUser, jwt, hoodOpen, setHoodOpen, hood, dataVersion, bumpData, actionTraces],
   )
-  return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>
+  return (
+    <ThemeProvider>
+      <AppCtx.Provider value={value}>{children}</AppCtx.Provider>
+    </ThemeProvider>
+  )
 }
 
 /** Pages call this to publish what the Under the Hood panel should show. */
