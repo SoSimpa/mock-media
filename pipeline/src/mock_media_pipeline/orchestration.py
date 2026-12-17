@@ -1,18 +1,18 @@
 """
-Orchestration hooks (stub for PR B — Dagster).
+Orchestration surface — Dagster software-defined assets (PR B).
 
-PR A ships Python ETL + dbt only. Asset graphs, schedules, retries, and the
-local Dagster UI land in a follow-up PR. Keep this module as the import surface
-so later assets can wrap:
+Asset graph (daily partitions):
 
-  run_views_etl → assert_views_dq → build_warehouse → rebuild_user_interests
+  views_etl → [asset check views_dq] → dbt models → interest_etl → parquet_export
+
+Also: daily schedule (06:00 America/Detroit), retry policies, views lag sensor,
+and Parquet freshness checks. Local UI: `npm run dagster:dev`.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-# Intentional no-op placeholders — Dagster Definitions live in PR B.
 PIPELINE_STEPS = (
     "etl_views",
     "dq_views",
@@ -24,7 +24,17 @@ PIPELINE_STEPS = (
 
 def describe_pipeline() -> dict[str, Any]:
     return {
-        "status": "stub",
-        "message": "Dagster orchestration deferred to PR B",
+        "status": "dagster",
+        "message": "Dagster orchestration: assets, daily schedule, retries, sensors",
         "steps": list(PIPELINE_STEPS),
+        "definitions_module": "mock_media_pipeline.definitions",
+        "job": "mock_media_daily",
+        "ui": "npm run dagster:dev",
     }
+
+
+def load_definitions():
+    """Import Definitions (used by tests / tooling)."""
+    from mock_media_pipeline.definitions import defs
+
+    return defs

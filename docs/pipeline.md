@@ -1,17 +1,18 @@
-# Python data pipeline (PR A)
+# Python data pipeline + Dagster (PR B)
 
-Local SQLite rollups and the analytics warehouse are driven from the **`pipeline/`** Python package. Dagster orchestration and Docker Compose land in later PRs (B/C) — only a stub hook exists here.
+Local SQLite rollups and the analytics warehouse are driven from the **`pipeline/`** Python package. **Dagster** orchestrates the asset graph (views ETL → DQ checks → dbt → interest ETL → Parquet). Docker Compose / CI gates land in **PR C**.
 
 ## Layout
 
 | Path | Role |
 |---|---|
 | `pipeline/` | `mock-media-pipeline` (uv / pip, pinned lockfile) |
-| `pipeline/src/mock_media_pipeline/` | `etl_views`, `dq_views`, `etl_interest`, `warehouse`, CLI |
-| `pipeline/tests/` | unit + **TS↔Python parity** on synthetic SQLite |
+| `pipeline/src/mock_media_pipeline/` | ETL/DQ/warehouse + **Dagster Definitions** |
+| `pipeline/tests/` | unit + TS↔Python parity + **Dagster job defs** |
 | `dbt/` | dbt-duckdb project (staging → dims → facts) |
 | `notebooks/parquet_analysis.ipynb` | Parquet exploration |
 | `scripts/run-python.sh` | npm → uv console scripts |
+| `scripts/run-dagster.sh` | `npm run dagster:dev` → Dagster UI |
 
 ## Setup
 
@@ -19,7 +20,7 @@ Local SQLite rollups and the analytics warehouse are driven from the **`pipeline
 # Node app (unchanged)
 npm ci
 
-# Python pipeline
+# Python pipeline (+ Dagster)
 cd pipeline
 uv sync --extra dev
 # or: python -m venv .venv && source .venv/bin/activate && pip install -e ".[dev]"
@@ -33,8 +34,32 @@ uv sync --extra dev
 | `npm run dq:views` | `mm-dq-views` | `dq:views:ts` |
 | `npm run etl:interest` | `mm-etl-interest` | `etl:interest:ts` |
 | `npm run warehouse:build` | `mm-warehouse` (dbt + Parquet) | `warehouse:build:ts` |
+| `npm run dagster:dev` | Dagster UI on `:3001` | — |
 
 Also: `npm run pipeline:lint`, `npm run pipeline:test`, `npm run dbt:build`.
+
+## Dagster asset graph
+
+Daily partitions (backfills) · daily schedule `0 6 * * *` America/Detroit · retry policy (2× / 10s) · `FreshnessPolicy` (~36h) · optional `views_lag_sensor` (stopped by default).
+
+```
+views_etl ──[asset check views_dq]──► dbt models ──► interest_etl ──► parquet_export
+```
+
+- **views_etl** — watermark incremental rollups (`post_stats_*`)
+- **views_dq** — blocking SQLite DQ (same as `mm-dq-views`)
+- **dbt** — `dagster-dbt` `dbt build` with `--vars partition_date=<partition>` (DuckDB `delete+insert`). `--full-refresh` only when op config `full_refresh=true` (or `mm-warehouse --full-rebuild`)
+- **interest_etl** — `user_interest` + engagement counters
+- **parquet_export** — DuckDB → `warehouse/out/*.parquet` + reconciliation
+
+```bash
+npm run dagster:dev
+# open http://127.0.0.1:3001 — materialize mock_media_daily for today's partition
+```
+
+`DAGSTER_HOME` defaults to gitignored `pipeline/.dagster_home/`. Override with `DAGSTER_HOME` / `DAGSTER_PORT`.
+
+Screenshots: [`docs/img/dagster-asset-graph.png`](img/dagster-asset-graph.png) · [`docs/img/dagster-run.png`](img/dagster-run.png).
 
 ## SQLite ETL contracts (parity with TS)
 
@@ -44,18 +69,14 @@ Python writes the **same tables/columns** as `lib/etl-views.ts`, `lib/dq-views.t
 - Dirty `(post_id, day)` full recompute; `--rebuild` clears rollups
 - `user_interest` DELETE+INSERT with like/repost/comment weights; engagement counters on lifetime
 
-Parity tests: `pipeline/tests/test_parity_ts_python.py`.
+Parity tests: `pipeline/tests/test_parity_ts_python.py`. Dagster graph tests: `pipeline/tests/test_dagster_defs.py`.
 
 ## Warehouse
 
-See [`docs/warehouse.md`](warehouse.md). Flow: attach SQLite → dbt staging/marts → tests → Parquet export.
+See [`docs/warehouse.md`](warehouse.md). Flow: attach SQLite → dbt staging/marts → tests → Parquet export. Prefer the Dagster graph for the full path; `npm run warehouse:build` still runs dbt + Parquet in one CLI.
 
-Incremental facts (`fact_post_views`, `fact_engagement`) use DuckDB `delete+insert` (not `merge`). Optional `--partition-date=YYYY-MM-DD` rebuilds one day; default incremental uses watermarks. **`--full-refresh` only** with `npm run warehouse:build -- --full-rebuild`.
-
-## Orchestration (deferred)
-
-`mock_media_pipeline.orchestration` is a **stub** describing the intended step order. Full Dagster assets/schedules/UI → **PR B**. Compose + CI gates → **PR C**.
+Incremental facts (`fact_post_views`, `fact_engagement`) use DuckDB `delete+insert` (not `merge`). Optional `--partition-date=YYYY-MM-DD` / Dagster partition key rebuilds one day; default CLI incremental uses watermarks. **`--full-refresh` only** with `npm run warehouse:build -- --full-rebuild` or Dagster op config `full_refresh`.
 
 ## Never commit
 
-`.env.local`, `data/`, `*.db`, `uploads/`, `warehouse/out/`, `warehouse/*.duckdb`, `pipeline/.venv/`, `dbt/target/`, `dbt/logs/`, `dbt/dbt_packages/`.
+`.env.local`, `data/`, `*.db`, `uploads/`, `warehouse/out/`, `warehouse/*.duckdb`, `pipeline/.venv/`, `pipeline/.dagster_home/`, `dbt/target/`, `dbt/logs/`, `dbt/dbt_packages/`.

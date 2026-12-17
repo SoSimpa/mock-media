@@ -68,6 +68,8 @@ next-env.d.ts
 
 # Python pipeline / dbt (never commit venvs, caches, or build artifacts)
 /pipeline/.venv/
+/pipeline/.dagster_home/
+/pipeline/logs/
 /pipeline/**/__pycache__/
 /pipeline/.pytest_cache/
 /pipeline/.ruff_cache/

@@ -175,6 +175,7 @@ Coverage for M2 on `main` (foundation→DMs + teaching polish) plus M2.5 view an
 | Warehouse export (DuckDB/Parquet) | `warehouse.test.ts` (legacy TS) + `npm run warehouse:build` (dbt) | — | — |
 | Warehouse incremental (idempotent partition + append) | `pipeline/tests/test_warehouse_incremental.py` | — | — |
 | Python ETL / DQ / interest + TS parity | `pipeline/tests` (pytest) | — | — |
+| Dagster defs (job/graph/schedule) | `pipeline/tests/test_dagster_defs.py` | — | — |
 | dbt models / singular reconciliation | `dbt test` via `mm-warehouse` | — | — |
 | Engagement insights (DAU/retention/funnel) | `insights.test.ts` | `insights.spec.ts` | — |
 

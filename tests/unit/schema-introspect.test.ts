@@ -52,7 +52,7 @@ describe('schema introspect', () => {
     expect(snap.masterSql).toContain('sqlite_master')
   })
 
-  it('lesson catalog includes ranked-feed and secure-reset', async () => {
+  it('lesson catalog includes orchestration, ranked-feed and secure-reset', async () => {
     const { LESSONS, getLesson, lessonSlugs } = await import('@/lib/lessons')
     expect(lessonSlugs()).toEqual([
       'hashing',
@@ -63,11 +63,13 @@ describe('schema introspect', () => {
       'view-analytics',
       'oltp-olap-star',
       'python-dbt-pipeline',
+      'orchestration',
       'ranked-feed',
       'secure-reset',
     ])
-    expect(LESSONS).toHaveLength(10)
+    expect(LESSONS).toHaveLength(11)
     expect(getLesson('hashing')?.tryIt[0]?.href).toBe('/signup')
+    expect(getLesson('orchestration')?.tables).toContain('etl_watermarks')
     expect(getLesson('ranked-feed')?.tables).toContain('user_interest')
     expect(getLesson('secure-reset')?.tables).toContain('password_reset_tokens')
     expect(getLesson('missing')).toBeUndefined()
