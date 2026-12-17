@@ -23,8 +23,8 @@ Status: contract for Milestone 2 wire-up. Shapes mirror `lib/ui-types.ts` (`Publ
 
 ```ts
 PublicUser         = { id, username, display_name, bio: string|null, avatar_url: string|null, created_at }
-PostView           = { id, body, created_at, author: PublicUser, like_count, comment_count, liked_by_me }
-CommentView        = { id, post_id, parent_comment_id: number|null, body, created_at, author: PublicUser }
+PostView           = { id, body, created_at, edited_at: string|null, author: PublicUser, like_count, comment_count, liked_by_me }
+CommentView        = { id, post_id, parent_comment_id: number|null, body, created_at, edited_at: string|null, author: PublicUser }
 ProfileView        = { user: PublicUser, follower_count, following_count, post_count, is_following, is_me }
 SuggestedUser      = PublicUser & { is_following, follower_count }
 HashtagView        = { id, tag, created_at, post_count }
@@ -139,6 +139,10 @@ Request: `{ "body": "Hello world" }` (1–280 chars after trim). Response `201`:
 ### GET /api/posts/:id?trace=1
 Response `200`: `{ "post": PostView, "trace"?: QueryTrace[] }`. `404 NOT_FOUND` if missing.
 
+### PATCH /api/posts/:id  (auth, author only)
+Request: `{ "body": "Updated text" }` (1–280 chars after trim). Sets `edited_at` / `updated_at`, clears and re-extracts `#hashtags` / `@mentions` from the new body.
+Response `200`: `{ "post": PostView, "trace": QueryTrace[] }`. `403 FORBIDDEN` if not the author. `404` if missing.
+
 ### DELETE /api/posts/:id  (auth, author only)
 Response `200`: `{ "ok": true, "trace": QueryTrace[] }`. `403 FORBIDDEN` if not the author. Comments and likes on the post are removed by `ON DELETE CASCADE`; the `trace` includes the ownership check, the DELETE, and **actual** pre-delete row counts for likes and comments that SQLite cascades.
 
@@ -148,6 +152,13 @@ Response `200`: `{ "comments": CommentView[], "trace"?: QueryTrace[] }`. Comment
 ### POST /api/posts/:id/comments  (auth)
 Request: `{ "body": "Nice!", "parent_comment_id": null }` (`parent_comment_id` optional; must be a comment on the same post).
 Response `201`: `{ "comment": CommentView, "trace": QueryTrace[] }` (insert SQL + recursive-CTE thread after insert). Errors: `400`, `404` (post or parent missing).
+
+### PATCH /api/comments/:id  (auth, author only)
+Request: `{ "body": "Edited reply" }`. Sets `edited_at` and re-extracts `@mentions`.
+Response `200`: `{ "comment": CommentView, "trace": QueryTrace[] }`. `403` / `404` as for posts.
+
+### DELETE /api/comments/:id  (auth, author only)
+Response `200`: `{ "ok": true, "post_id": 1, "trace": QueryTrace[] }`. Nested replies cascade via `ON DELETE CASCADE`; the trace includes pre-delete reply counts.
 
 ## Likes
 
@@ -165,11 +176,18 @@ Suggested users (everyone except the viewer), with follow state. Response `200`:
 ### GET /api/users/:username?trace=1
 Response `200`: `{ "profile": ProfileView, "trace"?: QueryTrace[] }`. `404` if unknown. Usernames are case-insensitive (stored lowercase).
 
+### PATCH /api/users/:username  (auth, self only)
+Edit profile fields. Request: `{ "display_name": "…", "bio": "…" | null, "avatar_url": "https://…" | "/path.png" | null }`.
+- `display_name`: 1–50 chars after trim (required).
+- `bio`: optional, max 280; empty/null clears.
+- `avatar_url`: optional http(s) or site-relative path (`isValidAvatarUrl`); empty/null clears. Binary image upload storage is deferred to the media PR — this field stores a URL/path only.
+Response `200`: `{ "profile": ProfileView, "trace": QueryTrace[] }`. `403` if the path username is not the session user.
+
 ### GET /api/users/:username/posts?trace=1
 Response `200`: `{ "posts": PostView[], "trace"?: QueryTrace[] }`, newest first.
 
 ### GET /api/users/:username/followers and GET /api/users/:username/following
-Response `200`: `{ "users": SuggestedUser[] }`.
+Response `200`: `{ "users": SuggestedUser[], "trace"?: QueryTrace[] }` when `?trace=1`.
 
 ### PUT /api/users/:username/follow  (auth)
 Idempotent follow. Response `200`: `{ "username": "maya_chen", "is_following": true, "follower_count": 5, "trace": QueryTrace[] }`.
@@ -253,10 +271,21 @@ Demo only; would be removed or admin-gated in a real app.
 | POST /api/notifications/read | `markNotificationsRead` |
 | GET /api/users | `listUsers` |
 | GET /api/users/:username | `getProfile` |
+| PATCH /api/users/:username | `updateProfile` |
 | GET /api/users/:username/posts | `getUserPosts` |
+| GET /api/users/:username/followers | `getFollowers` |
+| GET /api/users/:username/following | `getFollowing` |
 | GET /api/posts/:id | `getPost` |
+| PATCH /api/posts/:id | `updatePost` (sets `edited_at`, re-links tags/mentions) |
 | GET /api/posts/:id/comments | `getComments` |
 | POST /api/posts | `createPost` (also hashtags + @mentions) |
 | POST /api/posts/:id/comments | `createComment` (comment notification + @mentions) |
+| PATCH /api/comments/:id | `updateComment` |
+| DELETE /api/comments/:id | `deleteComment` |
 | PUT/DELETE like | `likePost` / `unlikePost` (like notification on new like) |
 | PUT/DELETE follow | `followUser` / `unfollowUser` (follow notification on new follow) |
+
+## Skips (this surface)
+
+- **Link previews** for URLs in post/comment bodies are skipped: they would require fetching arbitrary remote URLs server-side.
+- **Binary avatar / media upload storage** is deferred to the media PR; profile edit accepts `avatar_url` as URL or path only.

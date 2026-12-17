@@ -232,7 +232,7 @@ export default function FeedPage() {
             ) : (
               trending.map((h) => (
                 <li key={h.tag}>
-                  <Link href={'/search?q=' + encodeURIComponent('#' + h.tag)} className="flex items-center justify-between text-sm hover:underline">
+                  <Link href={'/hashtag/' + encodeURIComponent(h.tag)} className="flex items-center justify-between text-sm hover:underline">
                     <span className="font-medium text-[#18453B]">#{h.tag}</span>
                     <span className="text-xs text-slate-500">{h.post_count} posts</span>
                   </Link>

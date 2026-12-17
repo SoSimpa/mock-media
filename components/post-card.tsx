@@ -2,8 +2,9 @@
 
 import Link from 'next/link'
 import { useState } from 'react'
-import { Heart, MessageCircle, Trash2 } from 'lucide-react'
+import { Heart, MessageCircle, Pencil, Trash2 } from 'lucide-react'
 import { Avatar, timeAgo } from './ui'
+import { RichText } from './rich-text'
 import { useApp } from './providers'
 import { ConfirmDialog } from './confirm-dialog'
 import { getApi } from '@/lib/ui-api'
@@ -25,10 +26,15 @@ export function PostCard({
   const [busy, setBusy] = useState(false)
   const [liked, setLiked] = useState(post.liked_by_me)
   const [count, setCount] = useState(post.like_count)
+  const [current, setCurrent] = useState(post)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
-  const isOwner = !!user && user.id === post.author.id
+  const [editing, setEditing] = useState(false)
+  const [editText, setEditText] = useState(post.body)
+  const [editBusy, setEditBusy] = useState(false)
+  const [editError, setEditError] = useState<string | null>(null)
+  const isOwner = !!user && user.id === current.author.id
 
   async function toggleLike() {
     if (!user || busy) return
@@ -37,12 +43,14 @@ export function PostCard({
     setLiked(next)
     setCount((c) => c + (next ? 1 : -1))
     try {
-      const result = await getApi().setLike(post.id, next)
+      const result = await getApi().setLike(current.id, next)
       setLiked(result.liked_by_me)
       setCount(result.like_count)
       setActionTraces(result.trace)
       setHoodOpen(true)
-      onChange?.({ ...post, liked_by_me: result.liked_by_me, like_count: result.like_count })
+      const updated = { ...current, liked_by_me: result.liked_by_me, like_count: result.like_count }
+      setCurrent(updated)
+      onChange?.(updated)
     } catch {
       setLiked(!next)
       setCount((c) => c + (next ? -1 : 1))
@@ -56,11 +64,11 @@ export function PostCard({
     setDeleting(true)
     setDeleteError(null)
     try {
-      const result = await getApi().deletePost(post.id)
+      const result = await getApi().deletePost(current.id)
       setActionTraces(result.trace)
       setConfirmOpen(false)
       setHoodOpen(true)
-      onDeleted?.(post.id)
+      onDeleted?.(current.id)
     } catch (err) {
       setDeleteError(err instanceof Error ? err.message : 'Could not delete the post.')
     } finally {
@@ -68,48 +76,126 @@ export function PostCard({
     }
   }
 
+  async function saveEdit(e: React.FormEvent) {
+    e.preventDefault()
+    if (!editText.trim()) return
+    setEditBusy(true)
+    setEditError(null)
+    try {
+      const result = await getApi().updatePost(current.id, editText)
+      setCurrent(result.post)
+      onChange?.(result.post)
+      setActionTraces(result.trace)
+      setHoodOpen(true)
+      setEditing(false)
+    } catch (err) {
+      setEditError(err instanceof Error ? err.message : 'Could not save edits.')
+    } finally {
+      setEditBusy(false)
+    }
+  }
+
+  const bodyClass = linkToDetail
+    ? 'mt-1 block whitespace-pre-wrap break-words text-[15px] leading-6'
+    : 'mt-1 whitespace-pre-wrap break-words text-[17px] leading-7'
+
   return (
-    <article data-testid="post-card" data-post-id={post.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:shadow-md">
+    <article data-testid="post-card" data-post-id={current.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:shadow-md">
       <div className="flex gap-3">
-        <Link href={'/profile/' + post.author.username}>
-          <Avatar user={post.author} />
+        <Link href={'/profile/' + current.author.username}>
+          <Avatar user={current.author} />
         </Link>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-1.5 text-sm">
-            <Link href={'/profile/' + post.author.username} className="font-semibold hover:underline">
-              {post.author.display_name}
+            <Link href={'/profile/' + current.author.username} className="font-semibold hover:underline">
+              {current.author.display_name}
             </Link>
-            <span className="text-slate-500">@{post.author.username}</span>
+            <span className="text-slate-500">@{current.author.username}</span>
             <span className="text-slate-400">·</span>
-            <time className="text-slate-500" dateTime={post.created_at} title={post.created_at} suppressHydrationWarning>
-              {timeAgo(post.created_at)}
+            <time className="text-slate-500" dateTime={current.created_at} title={current.created_at} suppressHydrationWarning>
+              {timeAgo(current.created_at)}
             </time>
+            {current.edited_at && (
+              <span className="text-xs text-slate-400" data-testid="edited-label" title={current.edited_at}>
+                · edited
+              </span>
+            )}
             {isOwner && (
-              <button
-                type="button"
-                data-testid="delete-post"
-                onClick={() => {
-                  setDeleteError(null)
-                  setConfirmOpen(true)
-                }}
-                aria-label={'Delete post ' + post.id}
-                title="Delete post"
-                className="ml-auto rounded-full p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
-              >
-                <Trash2 size={16} />
-              </button>
+              <div className="ml-auto flex items-center gap-0.5">
+                <button
+                  type="button"
+                  data-testid="edit-post"
+                  onClick={() => {
+                    setEditText(current.body)
+                    setEditError(null)
+                    setEditing((v) => !v)
+                  }}
+                  aria-label={'Edit post ' + current.id}
+                  title="Edit post"
+                  className="rounded-full p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                >
+                  <Pencil size={15} />
+                </button>
+                <button
+                  type="button"
+                  data-testid="delete-post"
+                  onClick={() => {
+                    setDeleteError(null)
+                    setConfirmOpen(true)
+                  }}
+                  aria-label={'Delete post ' + current.id}
+                  title="Delete post"
+                  className="rounded-full p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+                >
+                  <Trash2 size={16} />
+                </button>
+              </div>
             )}
           </div>
-          {linkToDetail ? (
-            <Link href={'/post/' + post.id} className="mt-1 block whitespace-pre-wrap break-words text-[15px] leading-6">
-              {post.body}
+          {editing ? (
+            <form onSubmit={saveEdit} className="mt-2 space-y-2" data-testid="edit-post-form">
+              <textarea
+                value={editText}
+                onChange={(e) => setEditText(e.target.value)}
+                maxLength={280}
+                rows={3}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-[#18453B] focus:bg-white"
+                aria-label="Edit post body"
+              />
+              <div className="flex items-center gap-2">
+                <button
+                  type="submit"
+                  disabled={editBusy || !editText.trim()}
+                  className="rounded-xl bg-[#18453B] px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-40"
+                >
+                  Save
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditing(false)}
+                  className="rounded-xl px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100"
+                >
+                  Cancel
+                </button>
+                {editError && (
+                  <p role="alert" className="text-xs text-rose-600">
+                    {editError}
+                  </p>
+                )}
+              </div>
+            </form>
+          ) : linkToDetail ? (
+            <Link href={'/post/' + current.id} className={bodyClass}>
+              <RichText text={current.body} />
             </Link>
           ) : (
-            <p className="mt-1 whitespace-pre-wrap break-words text-[17px] leading-7">{post.body}</p>
+            <p className={bodyClass}>
+              <RichText text={current.body} />
+            </p>
           )}
           <div className="mt-3 flex items-center gap-5 text-sm text-slate-500">
-            <Link href={'/post/' + post.id} className="flex items-center gap-1.5 hover:text-sky-600" aria-label={post.comment_count + ' comments'}>
-              <MessageCircle size={17} /> {post.comment_count}
+            <Link href={'/post/' + current.id} className="flex items-center gap-1.5 hover:text-sky-600" aria-label={current.comment_count + ' comments'}>
+              <MessageCircle size={17} /> {current.comment_count}
             </Link>
             <button
               type="button"
@@ -122,7 +208,7 @@ export function PostCard({
             >
               <Heart size={17} className={liked ? 'fill-rose-600' : ''} /> {count}
             </button>
-            <span className="ml-auto font-mono text-[11px] text-slate-400">posts.id={post.id}</span>
+            <span className="ml-auto font-mono text-[11px] text-slate-400">posts.id={current.id}</span>
           </div>
         </div>
       </div>
@@ -134,10 +220,10 @@ export function PostCard({
         onConfirm={confirmDelete}
         onCancel={() => setConfirmOpen(false)}
       >
-        <p className="line-clamp-3 rounded-lg bg-slate-50 px-3 py-2 text-slate-700">{post.body}</p>
+        <p className="line-clamp-3 rounded-lg bg-slate-50 px-3 py-2 text-slate-700">{current.body}</p>
         <p className="mt-2">
-          This cannot be undone. Its <b>{count}</b> like{count === 1 ? '' : 's'} and <b>{post.comment_count}</b> comment
-          {post.comment_count === 1 ? '' : 's'} will be removed too by <code>ON DELETE CASCADE</code>.
+          This cannot be undone. Its <b>{count}</b> like{count === 1 ? '' : 's'} and <b>{current.comment_count}</b> comment
+          {current.comment_count === 1 ? '' : 's'} will be removed too by <code>ON DELETE CASCADE</code>.
         </p>
         {deleteError && <p role="alert" className="mt-2 text-rose-600">{deleteError}</p>}
       </ConfirmDialog>

@@ -78,7 +78,7 @@ const PUBLIC_USER_COLS = "u.id, u.username, u.display_name, u.bio, u.avatar_url,
 
 /** Columns that turn a posts row p into a PostView (counts + liked_by_me). */
 const POST_VIEW_COLS = [
-  "p.id, p.body, p.created_at,",
+  "p.id, p.body, p.created_at, p.edited_at,",
   `${PUBLIC_USER_COLS},`,
   "(SELECT COUNT(*) FROM likes l WHERE l.post_id = p.id)        AS like_count,",
   "(SELECT COUNT(*) FROM comments c WHERE c.post_id = p.id)     AS comment_count,",
@@ -226,17 +226,17 @@ export const SQL = {
    */
   postComments: [
     "WITH RECURSIVE thread AS (",
-    "  SELECT c.id, c.post_id, c.parent_comment_id, c.body, c.created_at, c.author_id,",
+    "  SELECT c.id, c.post_id, c.parent_comment_id, c.body, c.created_at, c.edited_at, c.author_id,",
     "         0 AS depth, printf('%012d', c.id) AS path",
     "  FROM comments c",
     "  WHERE c.post_id = @post_id AND c.parent_comment_id IS NULL",
     "  UNION ALL",
-    "  SELECT c.id, c.post_id, c.parent_comment_id, c.body, c.created_at, c.author_id,",
+    "  SELECT c.id, c.post_id, c.parent_comment_id, c.body, c.created_at, c.edited_at, c.author_id,",
     "         t.depth + 1, t.path || '/' || printf('%012d', c.id)",
     "  FROM comments c",
     "  JOIN thread t ON c.parent_comment_id = t.id AND c.post_id = t.post_id",
     ")",
-    "SELECT t.id, t.post_id, t.parent_comment_id, t.body, t.created_at,",
+    "SELECT t.id, t.post_id, t.parent_comment_id, t.body, t.created_at, t.edited_at,",
     `  ${PUBLIC_USER_COLS},`,
     "  t.depth",
     "FROM thread t",
@@ -245,7 +245,7 @@ export const SQL = {
   ].join("\n"),
 
   commentById: [
-    "SELECT c.id, c.post_id, c.parent_comment_id, c.body, c.created_at,",
+    "SELECT c.id, c.post_id, c.parent_comment_id, c.body, c.created_at, c.edited_at,",
     `  ${PUBLIC_USER_COLS}`,
     "FROM comments c",
     "JOIN users u ON u.id = c.author_id",
@@ -285,10 +285,28 @@ export const SQL = {
   followerCount: "SELECT COUNT(*) AS follower_count FROM follows WHERE followee_id = @user_id",
 
   insertPost: "INSERT INTO posts (author_id, body) VALUES (@author_id, @body)",
+  updatePost: [
+    "UPDATE posts SET body = @body,",
+    "  edited_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),",
+    "  updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",
+    "WHERE id = @post_id AND author_id = @author_id",
+  ].join(" "),
   deletePost: "DELETE FROM posts WHERE id = @post_id AND author_id = @author_id",
   postAuthor: "SELECT author_id FROM posts WHERE id = @post_id",
   insertComment: "INSERT INTO comments (post_id, author_id, parent_comment_id, body) VALUES (@post_id, @author_id, @parent_comment_id, @body)",
+  updateComment: [
+    "UPDATE comments SET body = @body,",
+    "  edited_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),",
+    "  updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",
+    "WHERE id = @comment_id AND author_id = @author_id",
+  ].join(" "),
+  deleteComment: "DELETE FROM comments WHERE id = @comment_id AND author_id = @author_id",
+  commentAuthor: "SELECT id, post_id, author_id FROM comments WHERE id = @comment_id",
   commentPost: "SELECT post_id FROM comments WHERE id = @comment_id",
+  clearPostHashtags: "DELETE FROM post_hashtags WHERE post_id = @post_id",
+  clearPostMentions: "DELETE FROM mentions WHERE post_id = @post_id",
+  clearCommentMentions: "DELETE FROM mentions WHERE comment_id = @comment_id",
+  countRepliesOnComment: "SELECT COUNT(*) AS n FROM comments WHERE parent_comment_id = @comment_id",
 
   likePost: "INSERT INTO likes (user_id, post_id) VALUES (@user_id, @post_id) ON CONFLICT DO NOTHING",
   unlikePost: "DELETE FROM likes WHERE user_id = @user_id AND post_id = @post_id",
@@ -300,6 +318,13 @@ export const SQL = {
   /** Login lookup: includes password_hash, for the server-side bcrypt compare only. */
   loginLookup: "SELECT id, username, email, password_hash, display_name, bio, avatar_url, created_at FROM users WHERE username = @login OR email = @login",
   insertUser: "INSERT INTO users (username, email, password_hash, display_name) VALUES (@username, @email, @password_hash, @display_name)",
+  updateProfile: [
+    "UPDATE users SET display_name = @display_name,",
+    "  bio = @bio,",
+    "  avatar_url = @avatar_url,",
+    "  updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",
+    "WHERE id = @id",
+  ].join(" "),
 
   inspectUsersTable: "SELECT id, username, email, password_hash, display_name, created_at FROM users ORDER BY id",
   inspectOwnUserRow:
@@ -335,6 +360,7 @@ export interface PostView {
   id: number;
   body: string;
   created_at: string;
+  edited_at: string | null;
   author: PublicUser;
   like_count: number;
   comment_count: number;
@@ -347,6 +373,7 @@ export interface CommentView {
   parent_comment_id: number | null;
   body: string;
   created_at: string;
+  edited_at: string | null;
   author: PublicUser;
 }
 
@@ -401,39 +428,40 @@ type Viewer = number | null | undefined;
  * better-sqlite3 objects would collapse duplicate names, so these run in raw
  * (array) mode and are mapped by position.
  * Post column order (POST_VIEW_COLS):
- * 0 p.id, 1 p.body, 2 p.created_at, 3 u.id, 4 u.username, 5 u.display_name,
- * 6 u.bio, 7 u.avatar_url, 8 u.created_at, 9 like_count, 10 comment_count, 11 liked_by_me
+ * 0 p.id, 1 p.body, 2 p.created_at, 3 p.edited_at, 4 u.id, 5 u.username, 6 u.display_name,
+ * 7 u.bio, 8 u.avatar_url, 9 u.created_at, 10 like_count, 11 comment_count, 12 liked_by_me
  */
 function postRows(sql: string, params: Record<string, unknown>) {
   const stmt = getDb().prepare(sql).raw(true);
-  const columns = stmt.columns().map((c, i) => (i === 3 ? "author_id" : i === 8 ? "author_created_at" : c.name));
+  const columns = stmt.columns().map((c, i) => (i === 4 ? "author_id" : i === 9 ? "author_created_at" : c.name));
   const rows = stmt.all(params) as unknown[][];
   const posts: PostView[] = rows.map((v) => ({
     id: v[0] as number,
     body: v[1] as string,
     created_at: v[2] as string,
+    edited_at: (v[3] as string | null) ?? null,
     author: {
-      id: v[3] as number,
-      username: v[4] as string,
-      display_name: v[5] as string,
-      bio: v[6] as string | null,
-      avatar_url: v[7] as string | null,
-      created_at: v[8] as string,
+      id: v[4] as number,
+      username: v[5] as string,
+      display_name: v[6] as string,
+      bio: v[7] as string | null,
+      avatar_url: v[8] as string | null,
+      created_at: v[9] as string,
     },
-    like_count: v[9] as number,
-    comment_count: v[10] as number,
-    liked_by_me: Boolean(v[11]),
+    like_count: v[10] as number,
+    comment_count: v[11] as number,
+    liked_by_me: Boolean(v[12]),
   }));
   const raw = rows.map((v) => Object.fromEntries(columns.map((c, i) => [c, v[i]])));
   return { posts, raw, columns };
 }
 
 /* Comment column order: 0 c.id, 1 c.post_id, 2 parent_comment_id, 3 c.body, 4 c.created_at,
- * 5 u.id, 6 u.username, 7 u.display_name, 8 u.bio, 9 u.avatar_url, 10 u.created_at,
- * optional 11 depth (recursive CTE thread query). */
+ * 5 c.edited_at, 6 u.id, 7 u.username, 8 u.display_name, 9 u.bio, 10 u.avatar_url, 11 u.created_at,
+ * optional 12 depth (recursive CTE thread query). */
 function commentRows(sql: string, params: Record<string, unknown>) {
   const stmt = getDb().prepare(sql).raw(true);
-  const columns = stmt.columns().map((c, i) => (i === 5 ? "author_id" : i === 10 ? "author_created_at" : c.name));
+  const columns = stmt.columns().map((c, i) => (i === 6 ? "author_id" : i === 11 ? "author_created_at" : c.name));
   const rows = stmt.all(params) as unknown[][];
   const comments: CommentView[] = rows.map((v) => ({
     id: v[0] as number,
@@ -441,13 +469,14 @@ function commentRows(sql: string, params: Record<string, unknown>) {
     parent_comment_id: v[2] as number | null,
     body: v[3] as string,
     created_at: v[4] as string,
+    edited_at: (v[5] as string | null) ?? null,
     author: {
-      id: v[5] as number,
-      username: v[6] as string,
-      display_name: v[7] as string,
-      bio: v[8] as string | null,
-      avatar_url: v[9] as string | null,
-      created_at: v[10] as string,
+      id: v[6] as number,
+      username: v[7] as string,
+      display_name: v[8] as string,
+      bio: v[9] as string | null,
+      avatar_url: v[10] as string | null,
+      created_at: v[11] as string,
     },
   }));
   const raw = rows.map((v) => Object.fromEntries(columns.map((c, i) => [c, v[i]])));
@@ -621,15 +650,38 @@ export function listUsers(viewerId: Viewer): { users: SuggestedUser[]; trace: Qu
   };
 }
 
-function followList(sql: string, username: string, viewerId: Viewer): SuggestedUser[] | null {
+function followList(
+  sql: string,
+  label: string,
+  username: string,
+  viewerId: Viewer,
+): { users: SuggestedUser[]; trace: QueryTrace } | null {
   const target = getUserByUsername(username);
   if (!target) return null;
-  const rows = getDb().prepare(sql).all({ user_id: target.id, viewer: viewerId ?? null }) as Record<string, unknown>[];
-  return rows.map((r) => ({ ...publicUser(r), follower_count: r.follower_count as number, is_following: Boolean(r.is_following) }));
+  const params = { user_id: target.id, viewer: viewerId ?? null };
+  const rows = getDb().prepare(sql).all(params) as Record<string, unknown>[];
+  const users = rows.map((r) => ({
+    ...publicUser(r),
+    follower_count: r.follower_count as number,
+    is_following: Boolean(r.is_following),
+  }));
+  return {
+    users,
+    trace: {
+      label,
+      sql,
+      params,
+      columns: rows[0] ? Object.keys(rows[0]) : [],
+      rows,
+      note: "Join follows → users; is_following is relative to the viewer.",
+    },
+  };
 }
 
-export const getFollowers = (username: string, viewerId: Viewer) => followList(SQL.followers, username, viewerId);
-export const getFollowing = (username: string, viewerId: Viewer) => followList(SQL.following, username, viewerId);
+export const getFollowers = (username: string, viewerId: Viewer) =>
+  followList(SQL.followers, "Followers of @" + username.toLowerCase(), username, viewerId);
+export const getFollowing = (username: string, viewerId: Viewer) =>
+  followList(SQL.following, "Following for @" + username.toLowerCase(), username, viewerId);
 
 // ---------------------------------------------------------------------------
 // Writes
@@ -683,6 +735,49 @@ export function createPost(authorId: number, body: string): PostView {
   linkHashtagsForPost(postId, text);
   createMentionsFromBody({ actorId: authorId, body: text, postId, commentId: null });
   return getPost(postId, authorId).post!;
+}
+
+export type MutatePostResult =
+  | { status: "not_found" }
+  | { status: "forbidden" }
+  | { status: "ok"; post: PostView; trace: QueryTrace[] };
+
+/** Author-only body edit. Sets edited_at and re-links hashtags / @mentions from the new body. */
+export function updatePost(postId: number, requesterId: number, body: string): MutatePostResult {
+  const text = checkBody(body);
+  const db = getDb();
+  const row = db.prepare(SQL.postAuthor).get({ post_id: postId }) as { author_id: number } | undefined;
+  if (!row) return { status: "not_found" };
+  if (row.author_id !== requesterId) return { status: "forbidden" };
+
+  const params = { post_id: postId, author_id: requesterId, body: text };
+  const info = mapConstraintErrors(() => db.prepare(SQL.updatePost).run(params), "Post not found");
+  if (info.changes !== 1) return { status: "not_found" };
+
+  db.prepare(SQL.clearPostHashtags).run({ post_id: postId });
+  db.prepare(SQL.clearPostMentions).run({ post_id: postId });
+  linkHashtagsForPost(postId, text);
+  createMentionsFromBody({ actorId: requesterId, body: text, postId, commentId: null });
+
+  const { post, trace } = getPost(postId, requesterId);
+  return {
+    status: "ok",
+    post: post!,
+    trace: [
+      {
+        label: "Edit post #" + postId,
+        sql: SQL.updatePost,
+        params,
+        columns: ["post_id", "author_id", "changes", "edited_at"],
+        rows: [{ post_id: postId, author_id: requesterId, changes: info.changes, edited_at: post!.edited_at }],
+        note: "Author-only UPDATE sets body + edited_at. Hashtags and @mentions are cleared and re-extracted from the new body.",
+      },
+      {
+        ...trace,
+        label: "Post after edit",
+      },
+    ],
+  };
 }
 
 export type DeletePostResult =
@@ -801,6 +896,104 @@ export function createComment(
       {
         ...thread.trace,
         label: "Comment thread after insert (recursive CTE)",
+      },
+    ],
+  };
+}
+
+export type MutateCommentResult =
+  | { status: "not_found" }
+  | { status: "forbidden" }
+  | { status: "ok"; comment: CommentView; trace: QueryTrace[] };
+
+export type DeleteCommentResult =
+  | { status: "not_found" }
+  | { status: "forbidden" }
+  | { status: "deleted"; post_id: number; trace: QueryTrace[] };
+
+/** Author-only comment edit. Sets edited_at and re-extracts @mentions. */
+export function updateComment(commentId: number, requesterId: number, body: string): MutateCommentResult {
+  const text = checkBody(body);
+  const db = getDb();
+  const row = db.prepare(SQL.commentAuthor).get({ comment_id: commentId }) as
+    | { id: number; post_id: number; author_id: number }
+    | undefined;
+  if (!row) return { status: "not_found" };
+  if (row.author_id !== requesterId) return { status: "forbidden" };
+
+  const params = { comment_id: commentId, author_id: requesterId, body: text };
+  const info = mapConstraintErrors(() => db.prepare(SQL.updateComment).run(params), "Comment not found");
+  if (info.changes !== 1) return { status: "not_found" };
+
+  db.prepare(SQL.clearCommentMentions).run({ comment_id: commentId });
+  createMentionsFromBody({ actorId: requesterId, body: text, postId: null, commentId });
+
+  const { comments, raw, columns } = commentRows(SQL.commentById, { comment_id: commentId });
+  const comment = comments[0]!;
+  return {
+    status: "ok",
+    comment,
+    trace: [
+      {
+        label: "Edit comment #" + commentId,
+        sql: SQL.updateComment,
+        params,
+        columns: ["comment_id", "author_id", "changes", "edited_at"],
+        rows: [{ comment_id: commentId, author_id: requesterId, changes: info.changes, edited_at: comment.edited_at }],
+        note: "Author-only UPDATE sets body + edited_at. @mentions are cleared and re-extracted.",
+      },
+      {
+        label: "Comment after edit",
+        sql: SQL.commentById,
+        params: { comment_id: commentId },
+        columns,
+        rows: raw,
+      },
+    ],
+  };
+}
+
+/** Author-only comment delete. Child replies cascade via ON DELETE CASCADE. */
+export function deleteComment(commentId: number, requesterId: number): DeleteCommentResult {
+  const db = getDb();
+  const row = db.prepare(SQL.commentAuthor).get({ comment_id: commentId }) as
+    | { id: number; post_id: number; author_id: number }
+    | undefined;
+  if (!row) return { status: "not_found" };
+  if (row.author_id !== requesterId) return { status: "forbidden" };
+
+  const repliesRemoved = (db.prepare(SQL.countRepliesOnComment).get({ comment_id: commentId }) as { n: number }).n;
+  const info = db.prepare(SQL.deleteComment).run({ comment_id: commentId, author_id: requesterId });
+  if (info.changes !== 1) return { status: "not_found" };
+
+  const params = { comment_id: commentId, author_id: requesterId };
+  return {
+    status: "deleted",
+    post_id: row.post_id,
+    trace: [
+      {
+        label: "Delete comment #" + commentId,
+        sql:
+          "-- 1. Ownership check\n" +
+          SQL.commentAuthor +
+          ";\n\n-- 2. Delete (author_id guard repeated)\n" +
+          SQL.deleteComment +
+          ";",
+        params,
+        columns: ["comment_id", "author_id", "post_id", "changes"],
+        rows: [{ comment_id: commentId, author_id: requesterId, post_id: row.post_id, changes: info.changes }],
+        note: "Only the author can delete. Nested replies cascade via comments.parent_comment_id ON DELETE CASCADE.",
+      },
+      {
+        label: "ON DELETE CASCADE: replies removed with the comment",
+        sql: SQL.countRepliesOnComment,
+        params: { comment_id: commentId },
+        columns: ["table", "rows_removed", "removed_by"],
+        rows: [
+          { table: "comments", rows_removed: 1, removed_by: "DELETE statement" },
+          { table: "comments (replies)", rows_removed: repliesRemoved, removed_by: "ON DELETE CASCADE" },
+        ],
+        note: "replies_removed=" + repliesRemoved + " counted immediately before DELETE.",
       },
     ],
   };
@@ -1348,6 +1541,53 @@ export function createUser(input: {
     if (msg.includes("CHECK constraint failed")) throw new DbError("VALIDATION_ERROR", "Invalid user data");
     throw err;
   }
+}
+
+/**
+ * Update profile fields for the authenticated user (self only).
+ * avatar_url may be a http(s) URL, a site-relative path, or null/empty to clear.
+ * Binary image upload storage is deferred to the media PR.
+ */
+export function updateProfile(
+  userId: number,
+  input: { display_name: string; bio: string | null; avatar_url: string | null },
+): { profile: ProfileView; trace: QueryTrace[] } {
+  const display_name = input.display_name.trim();
+  if (display_name.length < 1 || display_name.length > 50) {
+    throw new DbError("VALIDATION_ERROR", "Display name must be 1-50 characters", "display_name");
+  }
+  let bio: string | null = input.bio;
+  if (bio !== null && bio !== undefined) {
+    if (typeof bio !== "string") throw new DbError("VALIDATION_ERROR", "Bio must be text", "bio");
+    bio = bio.trim();
+    if (bio.length === 0) bio = null;
+    else if (bio.length > 280) throw new DbError("VALIDATION_ERROR", "Bio must be at most 280 characters", "bio");
+  } else {
+    bio = null;
+  }
+  let avatar_url: string | null = input.avatar_url;
+  if (avatar_url === "" || avatar_url === undefined) avatar_url = null;
+
+  const params = { id: userId, display_name, bio, avatar_url };
+  const info = mapConstraintErrors(() => getDb().prepare(SQL.updateProfile).run(params), "User not found");
+  if (info.changes !== 1) throw new DbError("NOT_FOUND", "User not found");
+
+  const user = getUserById(userId)!;
+  const { profile, trace } = getProfile(user.username, userId);
+  return {
+    profile: profile!,
+    trace: [
+      {
+        label: "Update profile @" + user.username,
+        sql: SQL.updateProfile,
+        params,
+        columns: ["id", "display_name", "bio", "avatar_url", "changes"],
+        rows: [{ id: userId, display_name, bio, avatar_url, changes: info.changes }],
+        note: "Self-only UPDATE of display_name, bio, avatar_url. Avatar accepts URL/path; binary upload storage lands in the media PR.",
+      },
+      { ...trace, label: "Profile after update" },
+    ],
+  };
 }
 
 export function inspectUsersTable(): QueryTrace {
