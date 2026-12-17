@@ -4,8 +4,9 @@
  * Uses ports 3111 (normal) — never port 3000, never data/app.db.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
-import { spawn, execSync, type ChildProcess } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
+import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { SignJWT } from 'jose'
@@ -92,10 +93,21 @@ async function login(username: string, password = 'password123') {
 let alice = ''
 let bob = ''
 
+function portInUse(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const server = net.createServer()
+    server.once('error', () => resolve(true))
+    server.once('listening', () => {
+      server.close(() => resolve(false))
+    })
+    server.listen(port, '127.0.0.1')
+  })
+}
+
 beforeAll(async () => {
   // Refuse to attach to a server someone else started on this port.
-  const busy = execSync(`ss -ltnH 'sport = :${PORT}' || true`).toString().trim()
-  if (busy) throw new Error('port ' + PORT + ' is already in use; set QA_API_PORT')
+  // Use a bind probe (no `ss` dependency) so CI/cloud agents without iproute2 still work.
+  if (await portInUse(PORT)) throw new Error('port ' + PORT + ' is already in use; set QA_API_PORT')
   if (!fs.existsSync(path.join(root, '.next/BUILD_ID'))) throw new Error('Run npm run build before npm test')
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mock-media-api-'))
   dbPath = path.join(dir, 'api.db')

@@ -143,11 +143,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <main className="mx-auto max-w-6xl px-4 pb-24 pt-6 md:pb-10">{children}</main>
 
-      <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-slate-200 bg-white md:hidden">
+      <nav data-testid="mobile-nav" className="fixed inset-x-0 bottom-0 z-30 flex border-t border-slate-200 bg-white md:hidden">
         {nav.map((n) => (
           <Link
             key={n.href}
             href={n.href}
+            data-testid={'mobile-nav-' + n.label.toLowerCase()}
             className={
               'relative flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium ' +
               (active(n.href) ? 'text-[#18453B]' : 'text-slate-500')
@@ -156,7 +157,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <span className="relative">
               <n.icon size={19} />
               {'badge' in n && typeof n.badge === 'number' && n.badge > 0 && (
-                <span className="absolute -right-2 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-rose-600 px-0.5 text-[9px] font-bold text-white">
+                <span
+                  data-testid="nav-unread-badge"
+                  className="absolute -right-2 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-rose-600 px-0.5 text-[9px] font-bold text-white"
+                >
                   {n.badge > 9 ? '9+' : n.badge}
                 </span>
               )}

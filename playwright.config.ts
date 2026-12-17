@@ -31,7 +31,19 @@ export default defineConfig({
     baseURL,
     trace: 'retain-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    {
+      name: 'chromium',
+      use: { ...devices['Desktop Chrome'] },
+      // Mobile-critical suite runs only on the mobile project below.
+      testIgnore: /mobile-critical\.spec\.ts/,
+    },
+    {
+      name: 'mobile-chrome',
+      use: { ...devices['Pixel 5'] },
+      testMatch: /mobile-critical\.spec\.ts/,
+    },
+  ],
   webServer: {
     // Production server; run `npm run build` first (or set E2E_DEV=1 to use `next dev`).
     command: process.env.E2E_DEV ? 'npx next dev -p ' + PORT + ' -H 127.0.0.1' : 'npx next start -p ' + PORT + ' -H 127.0.0.1',

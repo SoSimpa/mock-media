@@ -1,4 +1,4 @@
-# Mock Media — QA Test Plan & Bug Log (Milestone 1)
+# Mock Media — QA Test Plan & Bug Log (Milestones 1–2)
 
 Owner: Bug Tester. Aligned with `PLAN.md` (locked stack: Next.js 16 App Router + TypeScript, SQLite via `better-sqlite3` with raw SQL, `bcryptjs` cost 10, JWT HS256 via `jose` in the httpOnly `ms_token` cookie).
 
@@ -12,12 +12,15 @@ Status legend: **PASS** verified · **FAIL** bug logged · **PENDING** code not 
 | `npm run test:watch` | Vitest watch mode |
 | `npm run build && npm run test:e2e` | Playwright UI tests (`tests/e2e/`) against `next start` on 127.0.0.1:3100 |
 | `E2E_DEV=1 npm run test:e2e` | Same, but against `next dev` |
+| `npx playwright test --project=mobile-chrome` | Phone viewport only (Pixel 5; `tests/e2e/mobile-critical.spec.ts`) |
 
 `tests/unit/api-security.test.ts` starts its own `next start` on 127.0.0.1:3111 (override with `QA_API_PORT`) with a throwaway DB in `/tmp`, so `npm run build` must run first. Playwright uses a fresh throwaway DB in `/tmp` (`E2E_DATABASE_PATH` to override) and never reuses an existing server.
 
-Vitest is restricted to `tests/unit` so it never picks up Playwright specs. Playwright browsers: Chromium installed via `npx playwright install chromium`.
+Vitest is restricted to `tests/unit` so it never picks up Playwright specs. Playwright projects: **chromium** (Desktop Chrome; ignores `mobile-critical.spec.ts`) and **mobile-chrome** (Pixel 5; only that file). Browsers: Chromium via `npx playwright install chromium`.
 
 Schema/seed checks are run against throwaway copies in `/tmp` (never against `data/app.db`).
+
+Full gate before handoff: `npm run lint`, `npm run build`, `npx tsc --noEmit`, `npm test`, `npm run test:e2e`.
 
 ---
 
@@ -115,7 +118,7 @@ Reminder: `PRAGMA foreign_keys = ON` is per connection and OFF by default. Verif
 | S2 | Login username payloads: `' OR '1'='1`, `admin'--`, `'; DROP TABLE users;--` | 401/400, tables intact | PASS (route level: all payloads → 401; `/api/users/<payload>` → 404) |
 | S3 | Signup username/email/display name with quotes, `--`, `;`, `/* */` | rejected by validation or stored literally | PASS (username/email payloads → 400; display name with SQL/HTML payload stored literally, 201) |
 | S4 | Post/comment bodies with SQL payloads | stored and returned literally as text | PASS (route level: 201, body returned verbatim) |
-| S5 | Search (`q`) with `%`, `_`, `'`, backslash | treated literally (escape LIKE wildcards) | N/A — `/api/feed` ignores `q` (no search feature) |
+| S5 | Search (`q`) with `%`, `_`, `'`, backslash / FTS operators | operators stripped; alphanumerics become bound FTS prefix terms (`MATCH @q`) | PASS (`buildFtsQuery` + `searchUsers`/`searchPosts` in `feed-search-notifications.test.ts`; UI e2e `feed-search-notifications.spec.ts`) |
 | S6 | Dynamic `ORDER BY` / sort direction | only from an allow-list; never interpolated from query string | N/A — no client-controlled sort parameter |
 | S7 | Pagination params | coerced to integers and clamped | PASS (`limit` 0, -1, abc, 1.5, 99999, `1;DROP TABLE posts`, invalid/`' OR 1=1` cursor → 400) |
 | S8 | Route params (`:id`, `:username`) | parsed/validated, bound as parameters | PASS for injection (payloads → 404, no SQL errors). Malformed percent-encoding (`%25`, `%ZZ`, `%E0%A4%A`) on `/api/users/[username]` and subroutes → JSON 404 (BUG-009 FIXED/VERIFIED, root `proxy.ts` present) |
@@ -148,11 +151,30 @@ Reminder: `PRAGMA foreign_keys = ON` is per connection and OFF by default. Verif
 | U9 | Optimistic UI rollback | like/follow that fails on server reverts and shows error | PENDING |
 | U10 | Auth state transitions | login → feed, logout → logged-out view, expired session handled | PASS (signup → `/feed` after ~1.8 s; login stays on page with "Continue to feed"; logout → `/login`, session gone after reload) |
 | U11 | Accessibility basics | `html lang`, labeled inputs, buttons have names, keyboard navigation, focus visible | PARTIAL (lang PASS in smoke) |
-| U12 | Under the Hood panel | shows hash breakdown / JWT parts / SQL; never shows plaintext password of other users | PENDING |
-| U13 | DMs (1:1, refresh) | list/open conversation, send message, Under the Hood shows INSERT traces; no realtime required | PASS (unit `dms-moderation.test.ts` + e2e `dms-moderation.spec.ts`) |
-| U14 | Block / mute / report | block hides posts + refuses DM/follow; mute filters feed only; report stores `reports` row with SQL trace | PASS (unit + e2e) |
+| U12 | Under the Hood panel | shows hash breakdown / JWT parts / SQL; never shows plaintext password of other users | PASS for SQL traces on like/follow/delete/comment/DM/mute/block/report/search (e2e); signup/login hood covered in auth flows. Public shapes still strip hashes (S9) |
+| U13 | DMs (1:1, refresh) | list/open conversation, send message, Under the Hood shows INSERT traces; no realtime required | PASS (unit `dms-moderation.test.ts` + e2e `dms-moderation.spec.ts` + mobile critical) |
+| U14 | Block / mute / report | block hides posts + refuses DM/follow; mute filters feed only; report stores `reports` row with SQL trace | PASS (unit + e2e + mobile critical) |
+| U15 | Mobile viewport | bottom nav; login → feed tabs → compose → search; alerts + DMs; moderation/report usable | PASS (`playwright` project `mobile-chrome` / `mobile-critical.spec.ts`) |
 
-## 8. Cross-layer contract alignment
+## 8. Milestone 2 feature matrix (stack tip through DMs)
+
+Coverage for features shipped on `cursor/m2-dms-moderation-6037` (PRs #5→#6→#9→#10→#11→#12). Teaching/polish (PR #7) is a sibling branch — not on this tip yet.
+
+| Area | Unit | E2E (desktop) | Mobile |
+|---|---|---|---|
+| Migrations / seed / reset | `db-migrate.test.ts` | — | — |
+| Real SQL traces + session expired + rate limit | `traces-auth-ux.test.ts` | `app-flows.spec.ts` (rate limit skipped when `RATE_LIMIT_DISABLED=1`) | — |
+| Feed tabs + load-more | `feed-search-notifications.test.ts` | `feed-search-notifications.spec.ts` | critical: tabs |
+| FTS5 search + trending | same | same | critical: search via bottom nav |
+| Notifications | same | same | critical: alerts tab + badge |
+| Profile edit / follow lists / edit-delete / @/# | `profiles-content.test.ts` | `profiles-content.spec.ts` | — |
+| Uploads / repost / quote / bookmark | `media-social.test.ts` | `media-social.spec.ts` | critical: Saved nav present |
+| DMs + block/mute/report | `dms-moderation.test.ts` | `dms-moderation.spec.ts` | critical: DMs + moderation/report |
+| Schema explorer / lessons / dark mode / shortcuts | sibling PR #7 | sibling PR #7 | not on tip |
+
+**Deferred / out of scope:** link previews; hosting; leaving SQLite; live-service overhaul (websockets/SSE for DMs + notifications) — see `PLAN.md` post-M2 note.
+
+## 9. Cross-layer contract alignment
 
 | ID | Check | Status |
 |---|---|---|
@@ -271,8 +293,10 @@ Severity: Critical / High / Medium / Low. Status: Open / Fixed / Won't fix.
 
 ### Observations (not bugs) — API/E2E pass
 - `GET /api/debug/users-table`: 404 when `DEBUG_ENDPOINTS` is unset (dev on :3000 and `next start`). With `DEBUG_ENDPOINTS=1` under `next dev` → 200, returning columns `id, username, email, password_hash, display_name, created_at` (bcrypt hashes included, as designed for the demo). Under `next start` it stays 404 even with `DEBUG_ENDPOINTS=1`, including when the process env forces `NODE_ENV=development`: the production bundle constant-folds `process.env.NODE_ENV !== "production"` to `false`. So the debug table is only reachable from a dev server.
-- The UI has no delete-post button and no reply-to-comment control.
+- Owner delete-post UI exists (confirm dialog); reply-to-comment still API-only (UI renders replies flat, no reply-to-comment control).
 - Login success does not redirect; it shows "Continue to feed →".
+- DMs are refresh-based (no websocket/SSE); live-service overhaul is post-M2 per `PLAN.md`.
+- Teaching pages (`/schema`, `/learn`), dark mode, and keyboard shortcuts live on sibling PR #7 — not on the DMs tip until that stack is reconciled.
 
 ### Observations (not bugs)
 - Earlier draft of `db/seed.sql` ran `DELETE FROM sqlite_sequence`, which fails on the CLI because the schema has no AUTOINCREMENT tables. Fixed by Database Manager at 6:21 PM ET; current seed applies and re-applies cleanly.
@@ -281,6 +305,7 @@ Severity: Critical / High / Medium / Low. Status: Open / Fixed / Won't fix.
 - `likePost`/`createPost`/`createComment` with a non-existent user id throw a raw `SqliteError` (FK) instead of `DbError`. Not reachable through current routes because `getViewer` re-loads the user, so it would surface as a 500 only in that edge case.
 
 ## Run log
+- 2026-12-16 ~11:05 PM ET: QA + docs catch-up on tip `cursor/m2-dms-moderation-6037`. Added Playwright project `mobile-chrome` (Pixel 5) + `mobile-critical.spec.ts`; FTS injection unit case; port-busy probe without `ss`; PLAN/STATUS/QA Milestone 2 matrix. Gate: lint 0, build 0, `tsc --noEmit` 0, `npm test` **152/152**, `test:e2e` **47 passed / 1 skipped**.
 - 2026-12-16 6:22 PM ET: Vitest smoke 3/3 passed; Playwright smoke 2/2 passed (Chromium); `npm run build` passed.
 - 2026-12-16 6:33 PM ET: Re-test of BUG-001..006 + `PRAGMA foreign_keys` after Database Manager fixes (project renamed Mock Media, issuer `mock-media`). Added `tests/unit/auth.test.ts` and `tests/unit/db-schema.test.ts`. `npm test`: 3 files, 71/71 passed. `npm run build`: exit 0. New: BUG-008 (Low, `/\\host` avatar bypass).
 - 2026-12-16 ~6:58 PM ET: Full local API security/auth/SQLi/cookie pass + Playwright UI E2E. Added `tests/unit/api-security.test.ts` (28 HTTP tests against its own `next start` on :3111 with a throwaway /tmp DB) and `tests/e2e/app-flows.spec.ts` (15 flows). `playwright.config.ts` now uses a throwaway DB in /tmp, port 3100, `reuseExistingServer: false`, 1 worker. `npm run build`: exit 0. `npm test`: 4 files, 97/99 passed, 2 failed — both are real bugs (BUG-009 malformed username encoding → 500, BUG-010 malformed cookie → 500). `npm run test:e2e`: 17/17 passed. Debug users-table: 404 without DEBUG_ENDPOINTS; 200 with DEBUG_ENDPOINTS=1 only under `next dev`; `next start` always 404 (production bundle folds NODE_ENV check). BUG-008 re-checked: FIXED. New: BUG-009, BUG-010, BUG-011 (all Low). `data/app.db` md5 unchanged (2c9a2e73ef07b021adcd027337904b19).
