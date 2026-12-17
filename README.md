@@ -104,16 +104,23 @@ npm run test:e2e         # Playwright against next start
 
 ---
 
-## Teaching features (tour)
+## Teaching features
 
-Open the **Under the Hood** panel on auth and feed screens:
+Open the **Under the Hood** panel on auth and feed screens (header button, or press **U**):
 
 1. **Sign-up** — plaintext password never stored; panel shows bcrypt cost, salt, and the hash written to `users.password_hash`.
 2. **Login** — decoded JWT header + payload (`sub`, `username`, `iss`, `iat`, `exp`); cookie is httpOnly (`ms_token`).
 3. **Feed / profile** — SQL text and bound parameters that produced the view (`?trace=1` on APIs).
 4. **Debug users table** — with `DEBUG_ENDPOINTS=1` under `next dev`, inspect hashes/emails (demo only; gated off in production builds).
 
-Schema highlights for Milestone 2 (APIs/UI land in follow-up PRs): notifications, FTS5 search over users/posts/hashtags, `edited_at`, media paths, quotes/reposts/bookmarks, DMs, blocks/mutes/reports, hashtags/mentions.
+Guided tours and catalog:
+
+- **`/learn`** — short lessons on hashing, JWTs, joins/feeds, indexes/keyset paging, and cascades (each links into the live app).
+- **`/schema`** — live schema explorer (tables/columns/indexes/FKs from `sqlite_master` + PRAGMA) with a relationship diagram.
+
+Chrome polish: dark mode (**D**), keyboard shortcuts (**?**), visible `:focus-visible` rings, `app/not-found.tsx` / `error.tsx` / `loading.tsx`, and a Mock Media favicon (`app/icon.tsx`).
+
+Schema highlights for Milestone 2 (more APIs/UI in follow-up PRs): notifications, FTS5 search over users/posts/hashtags, `edited_at`, media paths, quotes/reposts/bookmarks, DMs, blocks/mutes/reports, hashtags/mentions.
 
 ---
 

@@ -1,8 +1,24 @@
 @import "tailwindcss";
 
+/* Class-based dark mode (html.dark), not only prefers-color-scheme. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
   --background: #f8fafc;
   --foreground: #0f172a;
+  --brand: #18453b;
+  --surface: #ffffff;
+  --border: #e2e8f0;
+  --muted: #64748b;
+}
+
+.dark {
+  --background: #0b1220;
+  --foreground: #e2e8f0;
+  --brand: #34d399;
+  --surface: #111827;
+  --border: #1f2937;
+  --muted: #94a3b8;
 }
 
 @theme inline {
@@ -20,4 +36,39 @@ body {
 
 code {
   font-family: var(--font-geist-mono), ui-monospace, monospace;
+}
+
+/* Visible focus for keyboard users — do not remove outlines globally. */
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+a:focus:not(:focus-visible),
+button:focus:not(:focus-visible),
+input:focus:not(:focus-visible),
+textarea:focus:not(:focus-visible),
+select:focus:not(:focus-visible),
+summary:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Soft atmospheric wash behind chrome (not a flat slab). */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(1200px 600px at 10% -10%, color-mix(in oklab, var(--brand) 18%, transparent), transparent 60%),
+    radial-gradient(900px 500px at 100% 0%, color-mix(in oklab, #0f766e 12%, transparent), transparent 55%),
+    var(--background);
+}
+
+.dark body::before {
+  background:
+    radial-gradient(1000px 500px at 0% 0%, color-mix(in oklab, #18453b 35%, transparent), transparent 55%),
+    radial-gradient(800px 480px at 100% 10%, color-mix(in oklab, #0f766e 20%, transparent), transparent 50%),
+    var(--background);
 }
