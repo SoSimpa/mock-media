@@ -2,6 +2,9 @@
   "name": "mock-media",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=20.9.0"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -9,7 +12,9 @@
     "lint": "eslint",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "db:reset": "tsx scripts/db-reset.ts",
+    "db:seed": "tsx scripts/db-seed.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
@@ -31,6 +36,7 @@
     "eslint": "^10",
     "eslint-config-next": "16.5.2",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.21.0",
     "typescript": "^5",
     "vitest": "^4.1.12"
   }

@@ -1,36 +1,132 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Mock Media
 
-## Getting Started
+Educational mock social app. The point is to make data engineering visible: password hashing (bcrypt), relational SQLite schemas (joins, foreign keys), JWT payloads, and raw SQL — not to hide them behind an ORM.
 
-First, run the development server:
+**Stack:** Next.js (App Router, TypeScript) · SQLite via `better-sqlite3` (raw SQL) · `bcryptjs` · JWT (`jose`) in an httpOnly cookie · Vitest + Playwright.
+
+Repo: https://github.com/SoSimpa/mock-media
+
+---
+
+## Requirements
+
+- **Node.js ≥ 20.9** (see `.nvmrc`). With [nvm](https://github.com/nvm-sh/nvm):
+
+  ```bash
+  nvm install
+  nvm use
+  ```
+
+- **Native build tools** for `better-sqlite3` (it compiles a native addon on `npm ci` / `npm install`):
+  - macOS: Xcode Command Line Tools (`xcode-select --install`)
+  - Debian/Ubuntu: `sudo apt-get install -y build-essential python3`
+  - Windows: [windows-build-tools](https://github.com/nodejs/node-gyp#on-windows) / Visual Studio C++ workload
+
+---
+
+## Setup
+
+```bash
+npm ci
+cp .env.example .env.local
+```
+
+Generate a JWT secret (≥ 32 characters) and put it in `.env.local`:
+
+```bash
+# macOS / Linux
+openssl rand -base64 48
+```
+
+`.env.example` stays tracked; `.env*` (including `.env.local`) is gitignored.
+
+Optional educational debug routes (e.g. `GET /api/debug/users-table`) — only when **not** in production:
+
+```bash
+# in .env.local
+DEBUG_ENDPOINTS=1
+```
+
+---
+
+## Run
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Demo logins
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Every seeded user uses password **`password123`**.
 
-## Learn More
+| Username | Display name |
+|---|---|
+| `anton_v` | Anton Vulaj |
+| `maya_chen` | Maya Chen |
+| `leo_park` | Leo Park |
+| `sofia_rossi` | Sofia Rossi |
+| `jamal_wright` | Jamal Wright |
+| `emma_nilsen` | Emma Nilsen |
+| `diego_alvarez` | Diego Alvarez |
+| `priya_shah` | Priya Shah |
+| `noah_kim` | Noah Kim |
+| `zara_okafor` | Zara Okafor |
 
-To learn more about Next.js, take a look at the following resources:
+---
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Database
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+SQLite file: `data/app.db` (override with `DATABASE_PATH`). `lib/db.ts` enables `PRAGMA foreign_keys = ON` on every connection and applies `db/schema.sql` + seed on an empty file. Numbered upgrades live in `db/migrations/` (tracked in `schema_migrations`).
 
-## Deploy on Vercel
+```bash
+npm run db:reset   # delete DB + apply schema + seed
+npm run db:seed    # re-apply seed.sql (keeps schema; runs pending migrations first)
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Keyset paging convention for feeds and later list endpoints: order by `(created_at DESC, id DESC)`, page with `(created_at, id) < (?, ?)`.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Local image uploads (later features) store relative paths under `uploads/` in `posts.media_path`.
+
+---
+
+## Tests
+
+```bash
+npm run lint
+npm run build
+npx tsc --noEmit
+npm test                 # Vitest unit/API
+npx playwright install chromium   # once per machine
+npm run test:e2e         # Playwright against next start
+```
+
+---
+
+## Teaching features (tour)
+
+Open the **Under the Hood** panel on auth and feed screens:
+
+1. **Sign-up** — plaintext password never stored; panel shows bcrypt cost, salt, and the hash written to `users.password_hash`.
+2. **Login** — decoded JWT header + payload (`sub`, `username`, `iss`, `iat`, `exp`); cookie is httpOnly (`ms_token`).
+3. **Feed / profile** — SQL text and bound parameters that produced the view (`?trace=1` on APIs).
+4. **Debug users table** — with `DEBUG_ENDPOINTS=1` under `next dev`, inspect hashes/emails (demo only; gated off in production builds).
+
+Schema highlights for Milestone 2 (APIs/UI land in follow-up PRs): notifications, FTS5 search over users/posts/hashtags, `edited_at`, media paths, quotes/reposts/bookmarks, DMs, blocks/mutes/reports, hashtags/mentions.
+
+---
+
+## Project docs
+
+| Doc | What |
+|---|---|
+| `PLAN.md` | Stack, ownership, milestones |
+| `STATUS.md` | Project director status log |
+| `QA.md` | Test plan + bug log |
+| `db/API.md` | HTTP API contract |
+| `db/INTEGRITY_CHECKS.md` | SQLite constraint checklist |
+| `db/schema.sql` | Full current schema |
+| `db/migrations/` | Upgrade scripts from older schemas |
+
+License: [MIT](./LICENSE).

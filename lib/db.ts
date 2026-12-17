@@ -16,6 +16,7 @@
 import Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
+import { applyPendingMigrations, hasUsersTable, stampAllMigrations } from "./migrate";
 
 // ---------------------------------------------------------------------------
 // Connection
@@ -27,14 +28,19 @@ type DB = Database.Database;
 
 const globalForDb = globalThis as unknown as { __mockMediaDb?: DB };
 
-function initSchemaIfEmpty(db: DB) {
-  const row = db
-    .prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'users'")
-    .get() as { n: number };
-  if (row.n > 0) return;
-  db.exec(fs.readFileSync(path.join(process.cwd(), "db", "schema.sql"), "utf8"));
-  const seedPath = path.join(process.cwd(), "db", "seed.sql");
-  if (fs.existsSync(seedPath)) db.exec(fs.readFileSync(seedPath, "utf8"));
+/**
+ * Fresh DB → schema.sql (full M2) + stamp migrations + seed.
+ * Existing DB → apply any pending migrations (M1 → M2 upgrade path).
+ */
+function ensureSchema(db: DB) {
+  if (!hasUsersTable(db)) {
+    db.exec(fs.readFileSync(path.join(process.cwd(), "db", "schema.sql"), "utf8"));
+    stampAllMigrations(db);
+    const seedPath = path.join(process.cwd(), "db", "seed.sql");
+    if (fs.existsSync(seedPath)) db.exec(fs.readFileSync(seedPath, "utf8"));
+    return;
+  }
+  applyPendingMigrations(db);
 }
 
 export function getDb(): DB {
@@ -48,7 +54,7 @@ export function getDb(): DB {
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
   db.pragma("busy_timeout = 5000");
-  initSchemaIfEmpty(db);
+  ensureSchema(db);
   // schema.sql starts with its own PRAGMA, but re-assert afterwards in case it was toggled.
   db.pragma("foreign_keys = ON");
   if (db.pragma("foreign_keys", { simple: true }) !== 1) {

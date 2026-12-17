@@ -1,7 +1,7 @@
--- db/seed.sql — demo data for Mock Media (10 users, 24 posts, comments, likes, follows)
+-- db/seed.sql — demo data for Mock Media (Milestone 2 foundation)
 -- Owner: Database Manager.
 --
--- Apply AFTER db/schema.sql:
+-- Apply AFTER db/schema.sql (prefer: npm run db:reset or npm run db:seed):
 --   mkdir -p data && rm -f data/app.db
 --   sqlite3 data/app.db < db/schema.sql
 --   sqlite3 data/app.db < db/seed.sql
@@ -16,11 +16,26 @@
 -- Format: $2b$10$<22-char salt><31-char hash>. Every user got a fresh random
 -- salt, so the hashes differ even though the password is the same.
 -- To regenerate:  node -e "console.log(require('bcryptjs').hashSync('password123', 10))"
+--
+-- Seed counts (approx): 10 users, 25 posts (incl. one quote), 28 comments,
+-- 55 likes, 28 follows, hashtags/mentions, bookmarks, reposts, notifications,
+-- one DM thread, sample block/mute/report. FTS indexes fill via triggers.
 
 PRAGMA foreign_keys = ON;
 
 BEGIN;
 
+DELETE FROM messages;
+DELETE FROM conversations;
+DELETE FROM reports;
+DELETE FROM blocks;
+DELETE FROM mutes;
+DELETE FROM notifications;
+DELETE FROM bookmarks;
+DELETE FROM reposts;
+DELETE FROM mentions;
+DELETE FROM post_hashtags;
+DELETE FROM hashtags;
 DELETE FROM likes;
 DELETE FROM follows;
 DELETE FROM comments;
@@ -134,5 +149,73 @@ INSERT INTO likes (user_id, post_id, created_at) VALUES
   (7, 22, '2026-12-15T20:20:00.000Z'),
   (1, 23, '2026-12-16T09:30:00.000Z'), (2, 23, '2026-12-16T09:35:00.000Z'),
   (2, 24, '2026-12-16T18:05:00.000Z'), (3, 24, '2026-12-16T18:06:00.000Z'), (10, 24, '2026-12-16T18:07:00.000Z'), (9, 24, '2026-12-16T18:08:00.000Z');
+
+-- Milestone 2 demo rows (schema only; APIs land in later PRs) -----------------
+
+-- Quote of Jamal's JWT post (post 14), plus an edited original marked edited_at.
+INSERT INTO posts (id, author_id, body, quote_of_post_id, edited_at, created_at, updated_at) VALUES
+  (25, 2,  'Quoting this because every CS lab needs it on the wall. #security #jwt', 14, NULL, '2026-12-16T19:00:00.000Z', '2026-12-16T19:00:00.000Z');
+
+UPDATE posts
+SET body = 'Finally got foreign keys working in SQLite. Reminder: PRAGMA foreign_keys = ON, every connection! #sqlite',
+    edited_at = '2026-12-10T14:30:00.000Z',
+    updated_at = '2026-12-10T14:30:00.000Z'
+WHERE id = 1;
+
+INSERT INTO hashtags (id, tag, created_at) VALUES
+  (1, 'sqlite',     '2026-12-10T14:00:00.000Z'),
+  (2, 'security',   '2026-12-11T09:00:00.000Z'),
+  (3, 'jwt',        '2026-12-13T20:00:00.000Z'),
+  (4, 'typescript', '2026-12-13T11:00:00.000Z'),
+  (5, 'sql',        '2026-12-14T22:00:00.000Z');
+
+INSERT INTO post_hashtags (post_id, hashtag_id) VALUES
+  (1, 1), (8, 1), (17, 1), (18, 5),
+  (4, 2), (14, 2), (14, 3), (23, 2), (25, 2), (25, 3),
+  (11, 4);
+
+INSERT INTO mentions (mentioned_user_id, post_id, comment_id, created_at) VALUES
+  (5, 25, NULL, '2026-12-16T19:00:00.000Z'),
+  (1, NULL, 25, '2026-12-16T09:40:00.000Z');
+
+INSERT INTO reposts (user_id, post_id, created_at) VALUES
+  (3, 14, '2026-12-13T21:00:00.000Z'),
+  (7, 1,  '2026-12-10T16:00:00.000Z'),
+  (10, 18, '2026-12-15T08:00:00.000Z');
+
+INSERT INTO bookmarks (user_id, post_id, created_at) VALUES
+  (1, 4,  '2026-12-11T12:00:00.000Z'),
+  (1, 14, '2026-12-13T21:30:00.000Z'),
+  (2, 1,  '2026-12-10T15:00:00.000Z'),
+  (9, 11, '2026-12-13T12:00:00.000Z');
+
+INSERT INTO notifications (user_id, actor_id, type, post_id, comment_id, read_at, created_at) VALUES
+  (1, 2,  'like',    1,    NULL, NULL,                   '2026-12-10T14:05:00.000Z'),
+  (1, 7,  'comment', 1,    1,    '2026-12-10T15:00:00.000Z', '2026-12-10T14:10:00.000Z'),
+  (1, 2,  'follow',  NULL, NULL, NULL,                   '2026-12-06T11:00:00.000Z'),
+  (5, 2,  'quote',   25,   NULL, NULL,                   '2026-12-16T19:00:00.000Z'),
+  (5, 3,  'repost',  14,   NULL, NULL,                   '2026-12-13T21:00:00.000Z'),
+  (1, 2,  'mention', NULL, 25,   NULL,                   '2026-12-16T09:40:00.000Z');
+
+INSERT INTO conversations (id, user_a_id, user_b_id, created_at, updated_at) VALUES
+  (1, 1, 2, '2026-12-15T18:00:00.000Z', '2026-12-15T18:12:00.000Z');
+
+INSERT INTO messages (id, conversation_id, sender_id, body, read_at, created_at) VALUES
+  (1, 1, 1, 'Hey Maya — want to pair on the FTS5 search lesson tomorrow?', '2026-12-15T18:05:00.000Z', '2026-12-15T18:00:00.000Z'),
+  (2, 1, 2, 'Yes! I can bring the hashtag trending query too.',           '2026-12-15T18:12:00.000Z', '2026-12-15T18:05:00.000Z'),
+  (3, 1, 1, 'Perfect. I will sketch the keyset cursor notes.',            NULL,                         '2026-12-15T18:12:00.000Z');
+
+INSERT INTO notifications (user_id, actor_id, type, post_id, comment_id, read_at, created_at) VALUES
+  (2, 1, 'message', NULL, NULL, '2026-12-15T18:05:00.000Z', '2026-12-15T18:00:00.000Z'),
+  (1, 2, 'message', NULL, NULL, '2026-12-15T18:12:00.000Z', '2026-12-15T18:05:00.000Z');
+
+INSERT INTO blocks (blocker_id, blocked_id, created_at) VALUES
+  (9, 10, '2026-12-14T10:00:00.000Z');
+
+INSERT INTO mutes (muter_id, muted_id, created_at) VALUES
+  (6, 3, '2026-12-14T11:00:00.000Z');
+
+INSERT INTO reports (reporter_id, reported_user_id, post_id, comment_id, reason, created_at) VALUES
+  (4, NULL, 13, NULL, 'Spammy engagement bait — keeping for moderation demo.', '2026-12-13T19:30:00.000Z');
 
 COMMIT;

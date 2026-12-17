@@ -42,12 +42,61 @@ describe('lib/db.ts connection (PRAGMA foreign_keys)', () => {
 
   it('initializes schema + seed on an empty file', () => {
     const tables = conn
-      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '%_fts%' ORDER BY name",
+      )
       .all()
       .map((r) => (r as { name: string }).name)
-    expect(tables).toEqual(['comments', 'follows', 'likes', 'posts', 'users'])
+    expect(tables).toEqual([
+      'blocks',
+      'bookmarks',
+      'comments',
+      'conversations',
+      'follows',
+      'hashtags',
+      'likes',
+      'mentions',
+      'messages',
+      'mutes',
+      'notifications',
+      'post_hashtags',
+      'posts',
+      'reports',
+      'reposts',
+      'schema_migrations',
+      'users',
+    ])
     expect(count('users')).toBe(10)
-    expect(count('posts')).toBe(24)
+    expect(count('posts')).toBe(25)
+    expect(count('hashtags')).toBe(5)
+    expect(count('schema_migrations')).toBeGreaterThanOrEqual(1)
+  })
+
+  it('exposes Milestone 2 columns on posts and comments', () => {
+    const postCols = (conn.prepare('PRAGMA table_info(posts)').all() as { name: string }[]).map((c) => c.name)
+    const commentCols = (conn.prepare('PRAGMA table_info(comments)').all() as { name: string }[]).map((c) => c.name)
+    for (const col of ['edited_at', 'media_path', 'media_mime', 'quote_of_post_id']) {
+      expect(postCols).toContain(col)
+    }
+    expect(commentCols).toContain('edited_at')
+    const quote = conn.prepare('SELECT quote_of_post_id, edited_at FROM posts WHERE id = 25').get() as {
+      quote_of_post_id: number
+      edited_at: string | null
+    }
+    expect(quote.quote_of_post_id).toBe(14)
+    const edited = conn.prepare('SELECT edited_at FROM posts WHERE id = 1').get() as { edited_at: string }
+    expect(edited.edited_at).toMatch(/^2026-12-10/)
+  })
+
+  it('keeps FTS5 indexes in sync with seeded users and posts', () => {
+    const userHits = conn.prepare("SELECT rowid FROM users_fts WHERE users_fts MATCH 'anton'").all() as { rowid: number }[]
+    expect(userHits.map((r) => r.rowid)).toContain(1)
+    const postHits = conn.prepare("SELECT rowid FROM posts_fts WHERE posts_fts MATCH 'foreign'").all() as { rowid: number }[]
+    expect(postHits.length).toBeGreaterThan(0)
+    const tagHits = conn.prepare("SELECT rowid FROM hashtags_fts WHERE hashtags_fts MATCH 'sqlite'").all() as {
+      rowid: number
+    }[]
+    expect(tagHits.length).toBe(1)
   })
 
   it('has PRAGMA foreign_keys = ON on the lib/db.ts connection', () => {

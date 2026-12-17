@@ -402,10 +402,29 @@ describe('SQL injection', () => {
     const Database = (await import('better-sqlite3')).default
     const db = new Database(dbPath, { readonly: true })
     const tables = db
-      .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '%_fts%' ORDER BY name",
+      )
       .all()
       .map((r) => (r as { name: string }).name)
-    expect(tables).toEqual(['comments', 'follows', 'likes', 'posts', 'users'])
+    for (const required of [
+      'users',
+      'posts',
+      'comments',
+      'likes',
+      'follows',
+      'notifications',
+      'bookmarks',
+      'reposts',
+      'messages',
+      'blocks',
+      'mutes',
+      'reports',
+      'hashtags',
+      'schema_migrations',
+    ]) {
+      expect(tables, required).toContain(required)
+    }
     expect((db.prepare("SELECT COUNT(*) AS n FROM users WHERE password_hash NOT LIKE '$2%'").get() as { n: number }).n).toBe(0)
     db.close()
   })
